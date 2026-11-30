@@ -33,6 +33,40 @@ export type FieldReportStatus =
 
 export type SyncStatus = "pending" | "syncing" | "synced" | "error" | "conflict";
 
+export type UserRole = "admin" | "gerente";
+
+export type UserStatus = "active" | "inactive" | "blocked";
+
+export interface User {
+  id: string;
+  name: string;
+  email: string;
+  role: UserRole;
+  status: UserStatus;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface LoginResponse {
+  token: string;
+  user: User;
+}
+
+export interface CreateUserInput {
+  name: string;
+  email: string;
+  password: string;
+  role: UserRole;
+}
+
+export interface UpdateUserInput {
+  name: string;
+  email: string;
+  role: UserRole;
+  status?: UserStatus;
+  password?: string;
+}
+
 export interface Project {
   id: string;
   client_id: string;
