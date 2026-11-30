@@ -1,56 +1,117 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type {
   Activity,
+  CreateUserInput,
   FieldReport,
   FieldReportInput,
+  LoginResponse,
   Project,
+  UpdateUserInput,
+  User,
   WorkOrder,
 } from "../types";
+import {
+  clearAuthToken,
+  getAuthToken,
+  notifyUnauthorized,
+} from "./auth-storage";
 
 const BASE = process.env.NEXT_PUBLIC_API_URL ?? "/api/v1";
 
-async function get<T>(path: string): Promise<T> {
-  const response = await fetch(`${BASE}${path}`, {
-    headers: { Accept: "application/json" },
-  });
+export class ApiError extends Error {
+  status: number;
 
-  if (!response.ok) {
-    throw new Error(`Erro ${response.status} ao consultar ${path}`);
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
   }
-
-  return (await response.json()) as T;
 }
 
-async function post<T>(path: string, body: unknown): Promise<T> {
+async function request<T>(
+  path: string,
+  options: {
+    method?: "GET" | "POST" | "PUT" | "DELETE";
+    body?: unknown;
+    skipAuthRedirect?: boolean;
+  } = {}
+): Promise<T> {
+  const { method = "GET", body, skipAuthRedirect = false } = options;
+  const headers: Record<string, string> = { Accept: "application/json" };
+
+  if (body !== undefined) {
+    headers["Content-Type"] = "application/json";
+  }
+
+  const token = getAuthToken();
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+
   const response = await fetch(`${BASE}${path}`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Accept: "application/json",
-    },
-    body: JSON.stringify(body),
+    method,
+    headers,
+    body: body !== undefined ? JSON.stringify(body) : undefined,
   });
 
   if (!response.ok) {
-    throw new Error(`Erro ${response.status} ao enviar ${path}`);
+    let message = `Erro ${response.status} ao acessar ${path}`;
+    try {
+      const payload = (await response.json()) as { erro?: string };
+      if (payload?.erro) message = payload.erro;
+    } catch {
+      // Mantém mensagem padrão se o corpo não for JSON
+    }
+
+    if (response.status === 401 && !skipAuthRedirect) {
+      clearAuthToken();
+      notifyUnauthorized();
+    }
+
+    throw new ApiError(message, response.status);
+  }
+
+  if (response.status === 204) {
+    return undefined as T;
   }
 
   return (await response.json()) as T;
 }
 
 export const api = {
-  projects: () => get<Project[]>("/projects"),
-  workOrders: () => get<WorkOrder[]>("/work-orders"),
-  activities: () => get<Activity[]>("/activities"),
-  fieldReports: () => get<FieldReport[]>("/field-reports"),
+  login: (email: string, password: string) =>
+    request<LoginResponse>("/auth/login", {
+      method: "POST",
+      body: { email, password },
+      skipAuthRedirect: true,
+    }),
+  me: () => request<User>("/auth/me"),
+  projects: () => request<Project[]>("/projects"),
+  workOrders: () => request<WorkOrder[]>("/work-orders"),
+  activities: () => request<Activity[]>("/activities"),
+  fieldReports: () => request<FieldReport[]>("/field-reports"),
   saveFieldReport: (report: FieldReportInput) =>
-    post<FieldReport>("/field-reports", report),
+    request<FieldReport>("/field-reports", { method: "POST", body: report }),
+  users: () => request<User[]>("/users"),
+  createUser: (input: CreateUserInput) =>
+    request<User>("/users", { method: "POST", body: input }),
+  updateUser: (id: string, input: UpdateUserInput) =>
+    request<User>(`/users/${id}`, { method: "PUT", body: input }),
+  deleteUser: (id: string) =>
+    request<void>(`/users/${id}`, { method: "DELETE" }),
 };
 
 export function useApi<T>(loader: () => Promise<T>) {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [tick, setTick] = useState(0);
+
+  const reload = useCallback(() => {
+    setLoading(true);
+    setError(null);
+    setTick((prev) => prev + 1);
+  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -69,7 +130,8 @@ export function useApi<T>(loader: () => Promise<T>) {
     return () => {
       alive = false;
     };
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tick]);
 
-  return { data, error, loading };
+  return { data, error, loading, reload };
 }

@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useAuth } from "@/components/auth/AuthProvider";
 
-const links = [
+const baseLinks = [
   { href: "/", label: "Dashboard" },
   { href: "/projetos", label: "Projetos" },
   { href: "/ordens-servico", label: "Ordens de Serviço" },
@@ -19,6 +20,12 @@ export default function Sidebar({
   onNavigate?: () => void;
 }) {
   const pathname = usePathname();
+  const { user } = useAuth();
+
+  const links =
+    user?.role === "admin"
+      ? [...baseLinks, { href: "/usuarios", label: "Usuários" }]
+      : baseLinks;
 
   return (
     <aside className={`sidebar${open ? " open" : ""}`}>
@@ -35,10 +42,10 @@ export default function Sidebar({
 
           return (
             <Link
-              key={link.href}
-              href={link.href}
-              onClick={onNavigate}
               className={`nav-link${isActive ? " active" : ""}`}
+              href={link.href}
+              key={link.href}
+              onClick={onNavigate}
             >
               {link.label}
             </Link>
