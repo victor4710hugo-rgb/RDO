@@ -51,7 +51,7 @@ export default function LoginPage() {
           maxWidth: "380px",
           padding: "2rem",
           borderRadius: "12px",
-          border: "1px solid currentColor",
+          border: "1px solid var(--bd)",
           display: "grid",
           gap: "1rem",
         }}
@@ -70,8 +70,8 @@ export default function LoginPage() {
               style={{
                 padding: "0.6rem",
                 borderRadius: "8px",
-                border: "1px solid currentColor",
-                background: "transparent",
+                border: "1px solid var(--bd)",
+                background: "var(--surf)",
                 color: "inherit",
               }}
             />
@@ -87,14 +87,14 @@ export default function LoginPage() {
               style={{
                 padding: "0.6rem",
                 borderRadius: "8px",
-                border: "1px solid currentColor",
-                background: "transparent",
+                border: "1px solid var(--bd)",
+                background: "var(--surf)",
                 color: "inherit",
               }}
             />
           </label>
           {error && (
-            <div role="alert" style={{ color: "#b91c1c", fontSize: "0.9rem" }}>
+            <div role="alert" style={{ color: "var(--danger)", fontSize: "0.9rem" }}>
               {error}
             </div>
           )}

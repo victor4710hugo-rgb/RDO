@@ -2,6 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/components/auth/AuthProvider";
+import { toggleTheme } from "@/lib/theme";
 
 const ROUTE_TITLES: Record<string, string> = {
   "/": "Dashboard",
@@ -23,11 +24,6 @@ export default function Topbar({ onMenuToggle }: { onMenuToggle: () => void }) {
   const pathname = usePathname();
   const { user, logout } = useAuth();
   const current = ROUTE_TITLES[pathname] ?? "Operações";
-
-  function toggleTheme() {
-    const root = document.documentElement;
-    root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark";
-  }
 
   return (
     <header className="topbar">
