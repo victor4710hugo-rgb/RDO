@@ -126,12 +126,12 @@ export default function UsuariosPage() {
         )}
       </header>
       {feedback && (
-        <div role="status" style={{ color: "#15803d", fontSize: "0.95rem" }}>
+        <div role="status" style={{ color: "var(--success)", fontSize: "0.95rem" }}>
           {feedback}
         </div>
       )}
       {!formOpen && actionError && (
-        <div role="alert" style={{ color: "#b91c1c", fontSize: "0.95rem" }}>
+        <div role="alert" style={{ color: "var(--danger)", fontSize: "0.95rem" }}>
           {actionError}
         </div>
       )}
@@ -153,7 +153,7 @@ export default function UsuariosPage() {
         <div style={{ overflowX: "auto" }}>
           <table style={{ width: "100%", borderCollapse: "collapse" }}>
             <thead>
-              <tr style={{ textAlign: "left", borderBottom: "1px solid currentColor" }}>
+              <tr style={{ textAlign: "left", borderBottom: "1px solid var(--bd)" }}>
                 <th style={{ padding: "0.65rem" }}>Nome</th>
                 <th style={{ padding: "0.65rem" }}>E-mail</th>
                 <th style={{ padding: "0.65rem" }}>Papel</th>
@@ -167,7 +167,7 @@ export default function UsuariosPage() {
                 return (
                   <tr
                     key={u.id}
-                    style={{ borderBottom: "1px solid rgba(128,128,128,0.25)" }}
+                    style={{ borderBottom: "1px solid var(--bd)" }}
                   >
                     <td style={{ padding: "0.65rem" }}>
                       {u.name} {isSelf ? "(você)" : ""}

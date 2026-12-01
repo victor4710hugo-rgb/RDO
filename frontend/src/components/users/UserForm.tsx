@@ -22,8 +22,8 @@ interface UserFormProps {
 const inputStyle = {
   padding: "0.55rem 0.7rem",
   borderRadius: "8px",
-  border: "1px solid currentColor",
-  background: "transparent",
+  border: "1px solid var(--bd)",
+  background: "var(--surf)",
   color: "inherit",
 };
 
@@ -86,7 +86,7 @@ export default function UserForm({
         gap: "0.9rem",
         padding: "1.25rem",
         borderRadius: "10px",
-        border: "1px solid currentColor",
+        border: "1px solid var(--bd)",
       }}
     >
       <h2 style={{ margin: 0, fontSize: "1.1rem" }}>
@@ -153,7 +153,7 @@ export default function UserForm({
         </small>
       )}
       {(localError || error) && (
-        <div role="alert" style={{ color: "#b91c1c", fontSize: "0.9rem" }}>
+        <div role="alert" style={{ color: "var(--danger)", fontSize: "0.9rem" }}>
           {localError ?? error}
         </div>
       )}
