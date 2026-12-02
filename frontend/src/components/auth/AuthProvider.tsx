@@ -9,13 +9,16 @@ import {
   type ReactNode,
 } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { api } from "@/lib/api";
+import { ApiError } from "@/lib/api";
 import {
   clearAuthToken,
   getAuthToken,
+  getCachedUser,
   setAuthToken,
+  setCachedUser,
   UNAUTHORIZED_EVENT,
 } from "@/lib/auth-storage";
+import { authService } from "@/services/auth";
 import type { User } from "@/types";
 
 interface AuthContextValue {
@@ -40,14 +43,53 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [router]);
 
   useEffect(() => {
-    Promise.resolve()
-      .then(() => (getAuthToken() ? api.me() : null))
-      .then((me) => setUser(me))
-      .catch(() => {
-        clearAuthToken();
-        setUser(null);
+    let alive = true;
+    const token = getAuthToken();
+    const cached = getCachedUser();
+
+    if (!token) {
+      Promise.resolve().then(() => {
+        if (alive) setLoading(false);
+      });
+      return () => {
+        alive = false;
+      };
+    }
+
+    // Hidrata sessão local imediatamente para permitir uso 100% offline sem travar.
+    if (cached) {
+      Promise.resolve().then(() => {
+        if (alive) {
+          setUser(cached);
+          setLoading(false);
+        }
+      });
+    }
+
+    // Revalida com o servidor em segundo plano; só limpa sessão em 401/403 reais.
+    authService
+      .me()
+      .then((me) => {
+        if (!alive) return;
+        setCachedUser(me);
+        setUser(me);
       })
-      .finally(() => setLoading(false));
+      .catch((err: unknown) => {
+        if (!alive) return;
+        if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+          clearAuthToken();
+          setUser(null);
+        } else if (!cached) {
+          setUser(null);
+        }
+      })
+      .finally(() => {
+        if (alive) setLoading(false);
+      });
+
+    return () => {
+      alive = false;
+    };
   }, []);
 
   useEffect(() => {
@@ -67,12 +109,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = useCallback(
     async (email: string, password: string) => {
-      const res = await api.login(email, password);
+      const res = await authService.login(email, password);
       setAuthToken(res.token);
+      setCachedUser(res.user);
       setUser(res.user);
       router.replace("/");
     },
-    [router]
+    [router],
   );
 
   return (

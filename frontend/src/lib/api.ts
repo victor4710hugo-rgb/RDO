@@ -1,15 +1,4 @@
 import { useCallback, useEffect, useState } from "react";
-import type {
-  Activity,
-  CreateUserInput,
-  FieldReport,
-  FieldReportInput,
-  LoginResponse,
-  Project,
-  UpdateUserInput,
-  User,
-  WorkOrder,
-} from "../types";
 import {
   clearAuthToken,
   getAuthToken,
@@ -28,13 +17,15 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(
+export interface RequestOptions {
+  method?: "GET" | "POST" | "PUT" | "DELETE";
+  body?: unknown;
+  skipAuthRedirect?: boolean;
+}
+
+export async function request<T>(
   path: string,
-  options: {
-    method?: "GET" | "POST" | "PUT" | "DELETE";
-    body?: unknown;
-    skipAuthRedirect?: boolean;
-  } = {}
+  options: RequestOptions = {},
 ): Promise<T> {
   const { method = "GET", body, skipAuthRedirect = false } = options;
   const headers: Record<string, string> = { Accept: "application/json" };
@@ -77,29 +68,6 @@ async function request<T>(
 
   return (await response.json()) as T;
 }
-
-export const api = {
-  login: (email: string, password: string) =>
-    request<LoginResponse>("/auth/login", {
-      method: "POST",
-      body: { email, password },
-      skipAuthRedirect: true,
-    }),
-  me: () => request<User>("/auth/me"),
-  projects: () => request<Project[]>("/projects"),
-  workOrders: () => request<WorkOrder[]>("/work-orders"),
-  activities: () => request<Activity[]>("/activities"),
-  fieldReports: () => request<FieldReport[]>("/field-reports"),
-  saveFieldReport: (report: FieldReportInput) =>
-    request<FieldReport>("/field-reports", { method: "POST", body: report }),
-  users: () => request<User[]>("/users"),
-  createUser: (input: CreateUserInput) =>
-    request<User>("/users", { method: "POST", body: input }),
-  updateUser: (id: string, input: UpdateUserInput) =>
-    request<User>(`/users/${id}`, { method: "PUT", body: input }),
-  deleteUser: (id: string) =>
-    request<void>(`/users/${id}`, { method: "DELETE" }),
-};
 
 export function useApi<T>(loader: () => Promise<T>) {
   const [data, setData] = useState<T | null>(null);

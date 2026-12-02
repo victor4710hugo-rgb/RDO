@@ -3,15 +3,22 @@
 import { useState } from "react";
 import { useAuth } from "@/components/auth/AuthProvider";
 import UserForm from "@/components/users/UserForm";
-import { api, ApiError, useApi } from "@/lib/api";
-import type { CreateUserInput, UpdateUserInput, User } from "@/types";
+import UsersTable from "@/components/users/UsersTable";
+import { ApiError, useApi } from "@/lib/api";
+import { rolesService } from "@/services/roles";
+import { usersService } from "@/services/users";
+import type { CreateUserInput, Role, UpdateUserInput, User } from "@/types";
 
 export default function UsuariosPage() {
   const { user: currentUser } = useAuth();
   const isAdmin = currentUser?.role === "admin";
   const { data: users, error, loading, reload } = useApi<User[]>(() =>
-    isAdmin ? api.users() : Promise.resolve([])
+    isAdmin ? usersService.list() : Promise.resolve([]),
   );
+  const { data: roles } = useApi<Role[]>(() =>
+    isAdmin ? rolesService.list() : Promise.resolve([]),
+  );
+  const availableRoles = (roles ?? []).map((r) => r.name);
   const [formOpen, setFormOpen] = useState(false);
   const [editingUser, setEditingUser] = useState<User | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -30,14 +37,7 @@ export default function UsuariosPage() {
     );
   }
 
-  function openCreate() {
-    setEditingUser(null);
-    setActionError(null);
-    setFeedback(null);
-    setFormOpen(true);
-  }
-
-  function openEdit(target: User) {
+  function openForm(target: User | null) {
     setEditingUser(target);
     setActionError(null);
     setFeedback(null);
@@ -54,13 +54,13 @@ export default function UsuariosPage() {
     setSubmitting(true);
     setActionError(null);
     try {
-      await api.createUser(input);
+      await usersService.create(input);
       setFeedback("Usuário criado com sucesso.");
       closeForm();
       reload();
     } catch (err) {
       setActionError(
-        err instanceof ApiError ? err.message : "Erro ao criar usuário."
+        err instanceof ApiError ? err.message : "Erro ao criar usuário.",
       );
     } finally {
       setSubmitting(false);
@@ -71,13 +71,13 @@ export default function UsuariosPage() {
     setSubmitting(true);
     setActionError(null);
     try {
-      await api.updateUser(id, input);
+      await usersService.update(id, input);
       setFeedback("Usuário atualizado com sucesso.");
       closeForm();
       reload();
     } catch (err) {
       setActionError(
-        err instanceof ApiError ? err.message : "Erro ao atualizar usuário."
+        err instanceof ApiError ? err.message : "Erro ao atualizar usuário.",
       );
     } finally {
       setSubmitting(false);
@@ -89,56 +89,42 @@ export default function UsuariosPage() {
       setActionError("Não é permitido excluir a própria conta.");
       return;
     }
-    const confirmed = window.confirm(
-      `Deseja realmente excluir ${target.name} (${target.email})?`
-    );
-    if (!confirmed) return;
-
+    if (!window.confirm(`Deseja realmente excluir ${target.name} (${target.email})?`)) {
+      return;
+    }
     setActionError(null);
     setFeedback(null);
     try {
-      await api.deleteUser(target.id);
+      await usersService.remove(target.id);
       setFeedback(`Usuário ${target.name} excluído com sucesso.`);
       reload();
     } catch (err) {
       setActionError(
-        err instanceof ApiError ? err.message : "Erro ao excluir usuário."
+        err instanceof ApiError ? err.message : "Erro ao excluir usuário.",
       );
     }
   }
 
   return (
     <section style={{ display: "grid", gap: "1.25rem" }}>
-      <header
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          gap: "1rem",
-          flexWrap: "wrap",
-        }}
-      >
-        <h1 style={{ margin: 0 }}>Gestão de Usuários</h1>
+      <header className="ph">
+        <div>
+          <h1>Gestão de Usuários</h1>
+          <p>Administre contas, status e atribuição de papéis.</p>
+        </div>
         {!formOpen && (
-          <button type="button" className="chip" onClick={openCreate}>
+          <button type="button" className="btn-primary" onClick={() => openForm(null)}>
             + Novo usuário
           </button>
         )}
       </header>
-      {feedback && (
-        <div role="status" style={{ color: "var(--success)", fontSize: "0.95rem" }}>
-          {feedback}
-        </div>
-      )}
-      {!formOpen && actionError && (
-        <div role="alert" style={{ color: "var(--danger)", fontSize: "0.95rem" }}>
-          {actionError}
-        </div>
-      )}
+      {feedback && <div role="status" className="alert alert-ok">{feedback}</div>}
+      {!formOpen && actionError && <div role="alert" className="alert alert-err">{actionError}</div>}
       {formOpen && currentUser && (
         <UserForm
           key={editingUser?.id ?? "new"}
           currentUserId={currentUser.id}
+          availableRoles={availableRoles}
           editingUser={editingUser}
           error={actionError}
           onCancel={closeForm}
@@ -150,50 +136,12 @@ export default function UsuariosPage() {
       {loading && <p>Carregando usuários...</p>}
       {error && <p role="alert">Erro ao carregar usuários: {error}</p>}
       {!loading && !error && users && (
-        <div style={{ overflowX: "auto" }}>
-          <table style={{ width: "100%", borderCollapse: "collapse" }}>
-            <thead>
-              <tr style={{ textAlign: "left", borderBottom: "1px solid var(--bd)" }}>
-                <th style={{ padding: "0.65rem" }}>Nome</th>
-                <th style={{ padding: "0.65rem" }}>E-mail</th>
-                <th style={{ padding: "0.65rem" }}>Papel</th>
-                <th style={{ padding: "0.65rem" }}>Status</th>
-                <th style={{ padding: "0.65rem" }}>Ações</th>
-              </tr>
-            </thead>
-            <tbody>
-              {users.map((u) => {
-                const isSelf = u.id === currentUser?.id;
-                return (
-                  <tr
-                    key={u.id}
-                    style={{ borderBottom: "1px solid var(--bd)" }}
-                  >
-                    <td style={{ padding: "0.65rem" }}>
-                      {u.name} {isSelf ? "(você)" : ""}
-                    </td>
-                    <td style={{ padding: "0.65rem" }}>{u.email}</td>
-                    <td style={{ padding: "0.65rem" }}>{u.role}</td>
-                    <td style={{ padding: "0.65rem" }}>{u.status}</td>
-                    <td style={{ padding: "0.65rem", display: "flex", gap: "0.5rem" }}>
-                      <button type="button" className="chip" onClick={() => openEdit(u)}>
-                        Editar
-                      </button>
-                      <button
-                        type="button"
-                        className="chip"
-                        disabled={isSelf}
-                        onClick={() => void handleDelete(u)}
-                      >
-                        Excluir
-                      </button>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+        <UsersTable
+          users={users}
+          currentUserId={currentUser?.id}
+          onEdit={(u) => openForm(u)}
+          onDelete={(u) => void handleDelete(u)}
+        />
       )}
     </section>
   );

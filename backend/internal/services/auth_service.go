@@ -19,9 +19,11 @@ var (
 )
 
 type AuthClaims struct {
-	UserID string `json:"sub"`
-	Email  string `json:"email"`
-	Role   string `json:"role"`
+	UserID      string   `json:"sub"`
+	Email       string   `json:"email"`
+	Role        string   `json:"role"`
+	AuthVersion int      `json:"av"`
+	Permissions []string `json:"-"`
 	jwt.RegisteredClaims
 }
 
@@ -54,12 +56,18 @@ func (s *AuthService) Login(email, password string) (string, models.User, error)
 	if err := bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(password)); err != nil {
 		return "", models.User{}, ErrInvalidCredentials
 	}
+	perms, err := s.repo.ListPermissionsByUserID(user.ID)
+	if err != nil {
+		return "", models.User{}, err
+	}
+	user.Permissions = perms
 
 	now := time.Now().UTC()
 	claims := AuthClaims{
-		UserID: user.ID,
-		Email:  user.Email,
-		Role:   user.Role,
+		UserID:      user.ID,
+		Email:       user.Email,
+		Role:        user.Role,
+		AuthVersion: user.AuthVersion,
 		RegisteredClaims: jwt.RegisteredClaims{
 			Subject:   user.ID,
 			IssuedAt:  jwt.NewNumericDate(now),
@@ -94,6 +102,29 @@ func (s *AuthService) ParseToken(tokenString string) (*AuthClaims, error) {
 	return claims, nil
 }
 
+// ValidateSession valida o token JWT e confirma no banco que o usuário segue ativo e com a mesma auth_version.
+func (s *AuthService) ValidateSession(tokenString string) (*AuthClaims, error) {
+	claims, err := s.ParseToken(tokenString)
+	if err != nil {
+		return nil, err
+	}
+
+	user, err := s.repo.GetUserByID(claims.UserID)
+	if err != nil || user.Status != "active" || user.AuthVersion != claims.AuthVersion {
+		return nil, ErrInvalidToken
+	}
+
+	perms, err := s.repo.ListPermissionsByUserID(user.ID)
+	if err != nil {
+		return nil, ErrInvalidToken
+	}
+
+	claims.Role = user.Role
+	claims.Email = user.Email
+	claims.Permissions = perms
+	return claims, nil
+}
+
 func (s *AuthService) GetMe(userID string) (models.User, error) {
 	user, err := s.repo.GetUserByID(userID)
 	if err != nil {
@@ -102,5 +133,10 @@ func (s *AuthService) GetMe(userID string) (models.User, error) {
 	if user.Status != "active" {
 		return models.User{}, ErrInactiveUser
 	}
+	perms, err := s.repo.ListPermissionsByUserID(user.ID)
+	if err != nil {
+		return models.User{}, err
+	}
+	user.Permissions = perms
 	return user, nil
 }

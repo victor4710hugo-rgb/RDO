@@ -1,29 +1,45 @@
 package repositories
 
 import (
+	"database/sql"
+	"errors"
 	"fmt"
 
 	"github.com/victor4710hugo-rgb/RDO/backend/internal/models"
 )
 
-func (r *Repository) ListActivities() ([]models.Activity, error) {
-	const query = `
-		SELECT
-			id,
-			work_order_id,
-			title,
-			priority,
-			status,
-			planned_progress,
-			actual_progress,
-			created_at,
-			updated_at
-		FROM activities
-		WHERE deleted_at IS NULL
-		ORDER BY title
-	`
+const activitySelect = `
+	SELECT
+		id, work_order_id, title, COALESCE(description, ''),
+		priority, status, planned_progress, actual_progress,
+		COALESCE(planned_start_date, ''), COALESCE(planned_end_date, ''),
+		created_at, updated_at
+	FROM activities
+`
 
-	rows, err := r.db.Query(query)
+func scanActivity(scanner interface{ Scan(...any) error }) (models.Activity, error) {
+	var a models.Activity
+	var createdAt, updatedAt string
+	if err := scanner.Scan(
+		&a.ID, &a.WorkOrderID, &a.Title, &a.Description,
+		&a.Priority, &a.Status, &a.PlannedProgress, &a.ActualProgress,
+		&a.PlannedStartDate, &a.PlannedEndDate, &createdAt, &updatedAt,
+	); err != nil {
+		return a, err
+	}
+	var err error
+	if a.CreatedAt, err = parseTime(createdAt); err != nil {
+		return a, err
+	}
+	if a.UpdatedAt, err = parseTime(updatedAt); err != nil {
+		return a, err
+	}
+	return a, nil
+}
+
+// ListActivities retorna todas as atividades não excluídas ordenadas por título.
+func (r *Repository) ListActivities() ([]models.Activity, error) {
+	rows, err := r.db.Query(activitySelect + ` WHERE deleted_at IS NULL ORDER BY title`)
 	if err != nil {
 		return nil, fmt.Errorf("listar atividades: %w", err)
 	}
@@ -31,28 +47,20 @@ func (r *Repository) ListActivities() ([]models.Activity, error) {
 
 	activities := make([]models.Activity, 0)
 	for rows.Next() {
-		var a models.Activity
-		var createdAt, updatedAt string
-		if err := rows.Scan(
-			&a.ID,
-			&a.WorkOrderID,
-			&a.Title,
-			&a.Priority,
-			&a.Status,
-			&a.PlannedProgress,
-			&a.ActualProgress,
-			&createdAt,
-			&updatedAt,
-		); err != nil {
+		a, err := scanActivity(rows)
+		if err != nil {
 			return nil, fmt.Errorf("ler atividade: %w", err)
-		}
-		if a.CreatedAt, err = parseTime(createdAt); err != nil {
-			return nil, fmt.Errorf("converter created_at da atividade: %w", err)
-		}
-		if a.UpdatedAt, err = parseTime(updatedAt); err != nil {
-			return nil, fmt.Errorf("converter updated_at da atividade: %w", err)
 		}
 		activities = append(activities, a)
 	}
 	return activities, rows.Err()
+}
+
+// GetActivityByID busca uma atividade não excluída pelo identificador.
+func (r *Repository) GetActivityByID(id string) (models.Activity, error) {
+	a, err := scanActivity(r.db.QueryRow(activitySelect+` WHERE id = ? AND deleted_at IS NULL`, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return a, ErrActivityNotFound
+	}
+	return a, err
 }

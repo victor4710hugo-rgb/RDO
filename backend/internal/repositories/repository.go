@@ -17,8 +17,10 @@ func New(db *sql.DB) *Repository {
 	return &Repository{db: db}
 }
 
-// parseTime converte timestamps RFC3339 gravados no banco; é compartilhado
-// pelos repositórios de cada domínio.
+// parseTime converte timestamps RFC3339 ou SQLite datetime('now') gravados no banco.
 func parseTime(value string) (time.Time, error) {
-	return time.Parse(time.RFC3339, value)
+	if t, err := time.Parse(time.RFC3339, value); err == nil {
+		return t, nil
+	}
+	return time.Parse("2006-01-02 15:04:05", value)
 }

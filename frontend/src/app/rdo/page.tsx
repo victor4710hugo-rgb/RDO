@@ -1,177 +1,174 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
-import { api, useApi } from "@/lib/api";
-import { State } from "@/components/State";
-import { SAFETY_ITEMS, SafetyChecklist } from "@/components/rdo/SafetyChecklist";
-import type { FieldReport } from "@/types";
+import { useEffect, useMemo, useState } from "react";
+import { useAuth } from "@/components/auth/AuthProvider";
+import { RdoForm } from "@/components/rdo/RdoForm";
+import { RdoPreviewPanel } from "@/components/rdo/RdoPreviewPanel";
+import { RdoTable } from "@/components/rdo/RdoTable";
+import { ApiError, useApi } from "@/lib/api";
+import { outboxList } from "@/lib/offline-db";
+import { FIELD_REPORT_STATUS_LABEL } from "@/lib/status-labels";
+import { SYNC_EVENT } from "@/lib/sync-engine";
+import { operationsService } from "@/services/operations";
+import { rdoService } from "@/services/rdo";
+import type { FieldReport, FieldReportStatus, OutboxEntry } from "@/types";
 
-const initialChecklist = () => SAFETY_ITEMS.map(() => false);
+const RDO_CHIPS: (FieldReportStatus | "")[] = ["", "draft", "submitted", "approved", "rejected", "closed"];
+
+function outboxToReport(o: OutboxEntry): FieldReport {
+  return { ...o.payload, status: o.payload.status ?? "draft", created_at: o.updated_at, updated_at: o.updated_at };
+}
+
+function computeNextReportNumber(projectId: string, reports: FieldReport[]): string {
+  let maxNum = 0;
+  for (const r of reports) {
+    if (r.project_id !== projectId) continue;
+    const match = r.report_number.match(/(\d+)$/);
+    if (match) {
+      const value = Number.parseInt(match[1], 10);
+      if (value > maxNum) maxNum = value;
+    }
+  }
+  return `RDO-${String(maxNum + 1).padStart(3, "0")}`;
+}
 
 export default function RdoPage() {
-  const projects = useApi(api.projects);
-  const reports = useApi(api.fieldReports);
+  const { user } = useAuth();
+  const canWrite = user?.role === "admin" || Boolean(user?.permissions?.includes("rdo.write"));
 
-  const [savedList, setSavedList] = useState<FieldReport[]>([]);
+  const projects = useApi(operationsService.projects);
+  const workOrders = useApi(operationsService.workOrders);
+  const activities = useApi(operationsService.activities);
+  const teams = useApi(rdoService.teams);
+  const templates = useApi(rdoService.checklistTemplates);
+  const reports = useApi(rdoService.list);
+
   const [projectId, setProjectId] = useState("");
-  const [reportNumber, setReportNumber] = useState("RDO-001");
-  const [reportDate, setReportDate] = useState(
-    () => new Date().toISOString().slice(0, 10),
-  );
-  const [weather, setWeather] = useState("Ensolarado");
-  const [workforce, setWorkforce] = useState("1");
-  const [notes, setNotes] = useState("");
-  const [checklist, setChecklist] = useState<boolean[]>(initialChecklist);
-  const [saving, setSaving] = useState(false);
+  const [statusFilter, setStatusFilter] = useState<FieldReportStatus | "">("");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [formOpen, setFormOpen] = useState(false);
+  const [editingReport, setEditingReport] = useState<FieldReport | null>(null);
+  const [formKey, setFormKey] = useState(0);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [outbox, setOutbox] = useState<OutboxEntry[]>([]);
 
-  const allReports = [...savedList, ...(reports.data ?? [])];
-  const selectedProjectId = projectId || projects.data?.[0]?.id || "";
+  useEffect(() => {
+    const refresh = () => { outboxList().then(setOutbox).catch(() => {}); };
+    refresh();
+    window.addEventListener(SYNC_EVENT, refresh);
+    return () => window.removeEventListener(SYNC_EVENT, refresh);
+  }, []);
 
-  function toggleItem(index: number) {
-    setChecklist((prev) => prev.map((v, i) => (i === index ? !v : v)));
-  }
+  const projectList = useMemo(() => projects.data ?? [], [projects.data]);
+  const outboxIds = useMemo(() => new Set(outbox.map((o) => o.id)), [outbox]);
+  const reportList = useMemo(() => {
+    const localReports = outbox.map(outboxToReport);
+    const serverOnly = (reports.data ?? []).filter((r) => !outboxIds.has(r.id));
+    return [...localReports, ...serverOnly];
+  }, [outbox, outboxIds, reports.data]);
 
-  async function handleSubmit(event: FormEvent) {
-    event.preventDefault();
-    if (!selectedProjectId) return;
+  const visibleReports = reportList.filter((r) => !statusFilter || r.status === statusFilter);
+  const activeReport = visibleReports.find((r) => r.id === selectedId) ?? visibleReports[0] ?? null;
+  const selectedProjectId = editingReport?.project_id || projectId || projectList[0]?.id || "";
+  const safetyTemplate = useMemo(
+    () => (templates.data ?? []).find((t) => t.category === "safety") ?? templates.data?.[0] ?? null,
+    [templates.data],
+  );
+  const projectNames = useMemo(() => new Map(projectList.map((p) => [p.id, p.name])), [projectList]);
+  const suggestedNumber = useMemo(() => computeNextReportNumber(selectedProjectId, reportList), [selectedProjectId, reportList]);
 
-    setSaving(true);
+  async function handleStartEdit(reportId: string) {
+    setLoadError(null);
     setFeedback(null);
+    const localEntry = outbox.find((o) => o.id === reportId);
+    if (localEntry) {
+      setEditingReport(outboxToReport(localEntry));
+      setFormOpen(true);
+      setFormKey((k) => k + 1);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
     try {
-      const payload = JSON.stringify({
-        weather,
-        workforce: Number(workforce) || 0,
-        notes,
-        checklist: SAFETY_ITEMS.map((item, i) => ({ item, ok: checklist[i] })),
-      });
-
-      const saved = await api.saveFieldReport({
-        id: crypto.randomUUID(),
-        project_id: selectedProjectId,
-        report_number: reportNumber.trim(),
-        report_date: reportDate,
-        status: "submitted",
-        version: 1,
-        payload,
-      });
-
-      setSavedList((prev) => [saved, ...prev]);
-      setNotes("");
-      setChecklist(initialChecklist());
-      setFeedback(`RDO ${saved.report_number} salvo com sucesso.`);
+      const full = await rdoService.getById(reportId);
+      setEditingReport(full);
+      setFormOpen(true);
+      setFormKey((k) => k + 1);
+      window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (err) {
-      setFeedback(err instanceof Error ? err.message : "Erro ao salvar RDO.");
-    } finally {
-      setSaving(false);
+      setLoadError(err instanceof ApiError ? err.message : "Erro ao carregar RDO para edição.");
     }
   }
 
+  function handleSaved(message: string) {
+    setFeedback(message);
+    setEditingReport(null);
+    setFormOpen(false);
+    setFormKey((k) => k + 1);
+    reports.reload();
+  }
+
   return (
-    <>
-      <form onSubmit={handleSubmit} className="glass" style={{ padding: 16, marginBottom: 16 }}>
-        <h2 className="section-title" style={{ marginTop: 0 }}>Novo RDO</h2>
-
-        <div style={{ display: "grid", gap: 10 }}>
-          <label>
-            Projeto
-            <select
-              value={selectedProjectId}
-              onChange={(e) => setProjectId(e.target.value)}
-              required
-              style={{ width: "100%", padding: 8, marginTop: 4 }}
-            >
-              {(projects.data ?? []).map((p) => (
-                <option key={p.id} value={p.id}>{p.name}</option>
-              ))}
-            </select>
-          </label>
-
-          <div className="grid two">
-            <label>
-              Número do RDO
-              <input
-                value={reportNumber}
-                onChange={(e) => setReportNumber(e.target.value)}
-                required
-                style={{ width: "100%", padding: 8, marginTop: 4 }}
-              />
-            </label>
-            <label>
-              Data
-              <input
-                type="date"
-                value={reportDate}
-                onChange={(e) => setReportDate(e.target.value)}
-                required
-                style={{ width: "100%", padding: 8, marginTop: 4 }}
-              />
-            </label>
-          </div>
-
-          <div className="grid two">
-            <label>
-              Clima
-              <select
-                value={weather}
-                onChange={(e) => setWeather(e.target.value)}
-                style={{ width: "100%", padding: 8, marginTop: 4 }}
-              >
-                <option value="Ensolarado">Ensolarado</option>
-                <option value="Nublado">Nublado</option>
-                <option value="Chuvoso">Chuvoso</option>
-              </select>
-            </label>
-            <label>
-              Efetivo em campo
-              <input
-                type="number"
-                min="0"
-                value={workforce}
-                onChange={(e) => setWorkforce(e.target.value)}
-                style={{ width: "100%", padding: 8, marginTop: 4 }}
-              />
-            </label>
-          </div>
-
-          <label>
-            Ocorrências / Observações
-            <textarea
-              rows={3}
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder="Resumo do turno, desvios ou ocorrências..."
-              style={{ width: "100%", padding: 8, marginTop: 4 }}
-            />
-          </label>
+    <div className="fade-in">
+      <div className="ph">
+        <div>
+          <h1>Relatórios Diários de Obra (RDO)</h1>
+          <p>Registro diário de efetivo, clima, atividades, ocorrências, checklist e aprovação.</p>
         </div>
+        {canWrite && !formOpen && (
+          <button type="button" className="btn-primary" onClick={() => { setEditingReport(null); setFormOpen(true); setFormKey((k) => k + 1); }}>
+            + Novo RDO
+          </button>
+        )}
+      </div>
 
-        <SafetyChecklist checked={checklist} onToggle={toggleItem} />
+      {loadError && <p role="alert" className="alert alert-err">{loadError}</p>}
+      {feedback && <p role="status" className="alert alert-ok">{feedback}</p>}
 
-        <button type="submit" disabled={saving || !selectedProjectId} style={{ padding: "10px 16px" }}>
-          {saving ? "Salvando..." : "Salvar RDO"}
-        </button>
+      {formOpen && (
+        <RdoForm
+          key={`${editingReport?.id ?? "new"}-${formKey}`}
+          editingReport={editingReport}
+          projects={projectList}
+          workOrders={workOrders.data ?? []}
+          activities={activities.data ?? []}
+          teamsCatalog={teams.data ?? []}
+          checklistTemplate={safetyTemplate}
+          selectedProjectId={selectedProjectId}
+          suggestedNumber={suggestedNumber}
+          onProjectChange={setProjectId}
+          onCancelEdit={() => { setEditingReport(null); setFormOpen(false); }}
+          onSaved={handleSaved}
+        />
+      )}
 
-        {feedback && <p style={{ marginTop: 10 }}>{feedback}</p>}
-      </form>
+      <div className="chips">
+        {RDO_CHIPS.map((st) => {
+          const count = st === "" ? reportList.length : reportList.filter((r) => r.status === st).length;
+          return (
+            <button key={st || "all"} type="button" className={`chip${statusFilter === st ? " on" : ""}`} onClick={() => setStatusFilter(st)}>
+              {st === "" ? "Todos" : FIELD_REPORT_STATUS_LABEL[st]} · {count}
+            </button>
+          );
+        })}
+      </div>
 
-      <h2 className="section-title">RDOs emitidos</h2>
-      <State
-        loading={reports.loading}
-        error={reports.error}
-        empty={!reports.loading && !reports.error && allReports.length === 0}
-      />
-
-      {allReports.map((rdo) => (
-        <div key={rdo.id} className="glass row">
-          <div className="ico-box">RDO</div>
-          <div className="grow">
-            <h3>{rdo.report_number}</h3>
-            <p>Data: {rdo.report_date} · v{rdo.version}</p>
-          </div>
-          <span className={`badge ${rdo.status}`}>{rdo.status}</span>
-        </div>
-      ))}
-    </>
+      <div className="g c12">
+        <RdoTable
+          reports={visibleReports}
+          loading={reports.loading && reportList.length === 0}
+          error={reportList.length === 0 ? reports.error : null}
+          activeId={activeReport?.id}
+          outboxIds={outboxIds}
+          projectNames={projectNames}
+          onSelect={setSelectedId}
+        />
+        <RdoPreviewPanel
+          report={activeReport}
+          projectName={activeReport ? projectNames.get(activeReport.project_id) : undefined}
+          onEdit={(id) => void handleStartEdit(id)}
+        />
+      </div>
+    </div>
   );
 }

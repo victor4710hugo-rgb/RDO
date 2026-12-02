@@ -18,6 +18,9 @@ var schemaV1 string
 //go:embed 0002_auth_users.sql
 var migration0002 string
 
+//go:embed 0003_permissions_seed.sql
+var migration0003 string
+
 // migration descreve uma migration versionada.
 type migration struct {
 	version int
@@ -32,6 +35,7 @@ type migration struct {
 var migrations = []migration{
 	{version: 1, name: "initial_schema", sql: schemaV1},
 	{version: 2, name: "auth_users", sql: migration0002},
+	{version: 3, name: "permissions_seed", sql: migration0003},
 }
 
 // Migrate garante que o banco esteja com todas as migrations aplicadas.
