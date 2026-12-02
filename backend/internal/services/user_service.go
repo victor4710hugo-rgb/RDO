@@ -41,11 +41,6 @@ func forbiddenError(msg string) error {
 	return errors.Join(ErrForbiddenAction, errors.New(msg))
 }
 
-// isValidRole aceita apenas os papéis existentes no sistema.
-func isValidRole(role string) bool {
-	return role == "admin" || role == "gerente"
-}
-
 // isValidStatus aceita apenas os status permitidos pelo banco.
 func isValidStatus(status string) bool {
 	return status == "active" || status == "inactive" || status == "blocked"
@@ -61,16 +56,23 @@ func validateEmail(email string) error {
 	return nil
 }
 
-// validateIdentity valida nome, e-mail e papel (regras comuns a criar/atualizar).
-func validateIdentity(name, email, role string) error {
+// validateIdentity valida nome, e-mail e existência dinâmica do papel no banco.
+func (s *UserService) validateIdentity(name, email, role string) error {
 	if name == "" {
 		return validationError("nome é obrigatório")
 	}
 	if err := validateEmail(email); err != nil {
 		return err
 	}
-	if !isValidRole(role) {
-		return validationError("papel permitido: admin ou gerente")
+	if role == "" {
+		return validationError("papel é obrigatório")
+	}
+	exists, err := s.repo.RoleExistsByName(role)
+	if err != nil {
+		return err
+	}
+	if !exists {
+		return validationError("papel informado não existe")
 	}
 	return nil
 }
@@ -103,7 +105,7 @@ func (s *UserService) Create(in models.CreateUserInput) (models.User, error) {
 	email := strings.ToLower(strings.TrimSpace(in.Email))
 	role := strings.ToLower(strings.TrimSpace(in.Role))
 
-	if err := validateIdentity(name, email, role); err != nil {
+	if err := s.validateIdentity(name, email, role); err != nil {
 		return models.User{}, err
 	}
 	hash, err := hashPassword(in.Password)
@@ -140,7 +142,7 @@ func (s *UserService) Update(actorID, id string, in models.UpdateUserInput) (mod
 		status = existing.Status
 	}
 
-	if err := validateIdentity(name, email, role); err != nil {
+	if err := s.validateIdentity(name, email, role); err != nil {
 		return models.User{}, err
 	}
 	if !isValidStatus(status) {
@@ -152,11 +154,14 @@ func (s *UserService) Update(actorID, id string, in models.UpdateUserInput) (mod
 	}
 
 	passwordHash := existing.PasswordHash
-	if in.Password != "" {
+	passwordChanged := in.Password != ""
+	if passwordChanged {
 		if passwordHash, err = hashPassword(in.Password); err != nil {
 			return models.User{}, err
 		}
 	}
+
+	bumpAuthVersion := passwordChanged || role != existing.Role || status != existing.Status
 
 	return s.repo.UpdateUser(models.User{
 		ID:           id,
@@ -165,8 +170,9 @@ func (s *UserService) Update(actorID, id string, in models.UpdateUserInput) (mod
 		Role:         role,
 		Status:       status,
 		PasswordHash: passwordHash,
+		AuthVersion:  existing.AuthVersion,
 		CreatedAt:    existing.CreatedAt,
-	})
+	}, bumpAuthVersion)
 }
 
 // Delete remove o usuário pelo identificador, impedindo que o usuário autenticado exclua a si mesmo.

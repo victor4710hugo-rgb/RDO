@@ -1,8 +1,11 @@
 "use client";
 
+import { useState } from "react";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/components/auth/AuthProvider";
-import { toggleTheme } from "@/lib/theme";
+import { SyncStatusBadge } from "@/components/sync/SyncStatusBadge";
+import { IconMoon, IconSun } from "@/components/ui/Icons";
+import { toggleTheme, type Theme } from "@/lib/theme";
 
 const ROUTE_TITLES: Record<string, string> = {
   "/": "Dashboard",
@@ -10,7 +13,9 @@ const ROUTE_TITLES: Record<string, string> = {
   "/ordens-servico": "Ordens de Serviço",
   "/atividades": "Atividades",
   "/rdo": "Relatórios Diários (RDO)",
+  "/sincronizacao": "Sincronização Offline",
   "/usuarios": "Usuários",
+  "/papeis": "Papéis e Permissões",
 };
 
 function initials(name: string): string {
@@ -23,7 +28,10 @@ function initials(name: string): string {
 export default function Topbar({ onMenuToggle }: { onMenuToggle: () => void }) {
   const pathname = usePathname();
   const { user, logout } = useAuth();
-  const current = ROUTE_TITLES[pathname] ?? "Operações";
+  const [theme, setTheme] = useState<Theme | null>(null);
+  const current = pathname.startsWith("/rdo/")
+    ? "Detalhe do RDO"
+    : (ROUTE_TITLES[pathname] ?? "Operações");
 
   return (
     <header className="topbar">
@@ -31,21 +39,28 @@ export default function Topbar({ onMenuToggle }: { onMenuToggle: () => void }) {
         Menu
       </button>
       <span className="crumb">
-        Plataforma RDO › <b>{current}</b>
+        RDO Campo › <b>{current}</b>
       </span>
       <span className="sp" />
-      <button type="button" className="chip" onClick={toggleTheme}>
-        Tema
+      <SyncStatusBadge />
+      <button
+        type="button"
+        className="btn-secondary btn-sm"
+        onClick={() => setTheme(toggleTheme())}
+        aria-label="Alternar tema claro e escuro"
+      >
+        {theme === "dark" ? <IconSun /> : <IconMoon />}
+        <span>{theme === "dark" ? "Claro" : theme === "light" ? "Escuro" : "Tema"}</span>
       </button>
       {user && (
         <>
-          <span className="chip" title={user.email}>
-            {user.name} ({user.role})
+          <span className="badge" title={user.email}>
+            {user.name} · <span className="mono">{user.role}</span>
           </span>
           <span className="av" aria-label="Perfil">
             {initials(user.name)}
           </span>
-          <button type="button" className="chip" onClick={logout}>
+          <button type="button" className="btn-ghost btn-sm" onClick={logout}>
             Sair
           </button>
         </>

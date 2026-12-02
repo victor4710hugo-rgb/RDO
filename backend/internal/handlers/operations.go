@@ -1,24 +1,50 @@
 package handlers
 
 import (
+	"errors"
 	"net/http"
 
 	"github.com/victor4710hugo-rgb/RDO/backend/internal/repositories"
+	"github.com/victor4710hugo-rgb/RDO/backend/internal/services"
 )
 
-// OperationsHandler expõe as consultas operacionais (projetos, ordens de serviço e atividades).
+// OperationsHandler expõe consultas e CRUD operacional (clientes, projetos, OS, atividades e catálogos).
 type OperationsHandler struct {
-	repo *repositories.Repository
+	service *services.OperationsService
 }
 
-// NewOperationsHandler cria o handler de consultas operacionais.
-func NewOperationsHandler(repo *repositories.Repository) *OperationsHandler {
-	return &OperationsHandler{repo: repo}
+// NewOperationsHandler cria o handler operacional com o serviço injetado.
+func NewOperationsHandler(service *services.OperationsService) *OperationsHandler {
+	return &OperationsHandler{service: service}
 }
 
-// Projects atende GET /api/v1/projects com resposta e erro sempre em JSON padronizado.
+func mapOperationError(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, services.ErrValidation), errors.Is(err, repositories.ErrInvalidOperationRef):
+		writeError(w, http.StatusBadRequest, err.Error())
+	case errors.Is(err, repositories.ErrClientNotFound),
+		errors.Is(err, repositories.ErrProjectNotFound),
+		errors.Is(err, repositories.ErrWorkOrderNotFound),
+		errors.Is(err, repositories.ErrActivityNotFound):
+		writeError(w, http.StatusNotFound, err.Error())
+	case errors.Is(err, repositories.ErrWorkOrderNumberExists):
+		writeError(w, http.StatusConflict, err.Error())
+	default:
+		writeError(w, http.StatusInternalServerError, "erro interno ao processar operação")
+	}
+}
+
+func (h *OperationsHandler) Clients(w http.ResponseWriter, r *http.Request) {
+	clients, err := h.service.ListClients()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "erro interno ao listar clientes")
+		return
+	}
+	writeJSON(w, http.StatusOK, clients)
+}
+
 func (h *OperationsHandler) Projects(w http.ResponseWriter, r *http.Request) {
-	projects, err := h.repo.ListProjects()
+	projects, err := h.service.ListProjects()
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "erro interno ao listar projetos")
 		return
@@ -26,9 +52,8 @@ func (h *OperationsHandler) Projects(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, projects)
 }
 
-// WorkOrders atende GET /api/v1/work-orders com resposta e erro sempre em JSON padronizado.
 func (h *OperationsHandler) WorkOrders(w http.ResponseWriter, r *http.Request) {
-	orders, err := h.repo.ListWorkOrders()
+	orders, err := h.service.ListWorkOrders()
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "erro interno ao listar ordens de serviço")
 		return
@@ -36,12 +61,29 @@ func (h *OperationsHandler) WorkOrders(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, orders)
 }
 
-// Activities atende GET /api/v1/activities com resposta e erro sempre em JSON padronizado.
 func (h *OperationsHandler) Activities(w http.ResponseWriter, r *http.Request) {
-	activities, err := h.repo.ListActivities()
+	activities, err := h.service.ListActivities()
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "erro interno ao listar atividades")
 		return
 	}
 	writeJSON(w, http.StatusOK, activities)
+}
+
+func (h *OperationsHandler) Teams(w http.ResponseWriter, r *http.Request) {
+	teams, err := h.service.ListTeams()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "erro interno ao listar equipes")
+		return
+	}
+	writeJSON(w, http.StatusOK, teams)
+}
+
+func (h *OperationsHandler) ChecklistTemplates(w http.ResponseWriter, r *http.Request) {
+	templates, err := h.service.ListChecklistTemplates()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "erro interno ao listar checklists")
+		return
+	}
+	writeJSON(w, http.StatusOK, templates)
 }

@@ -12,6 +12,7 @@ import type {
 interface UserFormProps {
   editingUser: User | null;
   currentUserId: string;
+  availableRoles: string[];
   submitting: boolean;
   error: string | null;
   onCreate: (input: CreateUserInput) => Promise<void>;
@@ -30,6 +31,7 @@ const inputStyle = {
 export default function UserForm({
   editingUser,
   currentUserId,
+  availableRoles,
   submitting,
   error,
   onCreate,
@@ -38,10 +40,13 @@ export default function UserForm({
 }: UserFormProps) {
   const isEditing = editingUser !== null;
   const isSelf = editingUser?.id === currentUserId;
+  const roleOptions = availableRoles.length > 0 ? availableRoles : ["gerente", "admin"];
   const [name, setName] = useState(editingUser?.name ?? "");
   const [email, setEmail] = useState(editingUser?.email ?? "");
   const [password, setPassword] = useState("");
-  const [role, setRole] = useState<UserRole>(editingUser?.role ?? "gerente");
+  const [role, setRole] = useState<UserRole>(
+    editingUser?.role ?? (roleOptions.includes("gerente") ? "gerente" : roleOptions[0]),
+  );
   const [status, setStatus] = useState<UserStatus>(
     editingUser?.status ?? "active"
   );
@@ -127,8 +132,11 @@ export default function UserForm({
             onChange={(e) => setRole(e.target.value as UserRole)}
             style={inputStyle}
           >
-            <option value="gerente">Gerente</option>
-            <option value="admin">Administrador</option>
+            {roleOptions.map((option) => (
+              <option key={option} value={option}>
+                {option}
+              </option>
+            ))}
           </select>
         </label>
         {isEditing && (
@@ -153,19 +161,19 @@ export default function UserForm({
         </small>
       )}
       {(localError || error) && (
-        <div role="alert" style={{ color: "var(--danger)", fontSize: "0.9rem" }}>
+        <div role="alert" className="alert alert-err">
           {localError ?? error}
         </div>
       )}
-      <div style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap" }}>
-        <button type="submit" disabled={submitting} className="chip">
+      <div className="form-actions">
+        <button type="submit" disabled={submitting} className="btn-primary">
           {submitting
             ? "Salvando..."
             : isEditing
               ? "Salvar alterações"
               : "Criar usuário"}
         </button>
-        <button type="button" onClick={onCancel} className="chip">
+        <button type="button" onClick={onCancel} className="btn-secondary">
           Cancelar
         </button>
       </div>

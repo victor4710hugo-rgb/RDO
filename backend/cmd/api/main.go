@@ -47,10 +47,6 @@ func main() {
 	}
 	defer db.Close()
 
-	if err := database.Migrate(db); err != nil {
-		log.Fatal(err)
-	}
-
 	if err := database.Seed(db); err != nil {
 		log.Fatal(err)
 	}

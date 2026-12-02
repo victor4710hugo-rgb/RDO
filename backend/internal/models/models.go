@@ -17,6 +17,9 @@ type Project struct {
 	ClientID             string    `json:"client_id"`
 	ClientName           string    `json:"client_name,omitempty"` // Preenchido via JOIN com clients
 	Name                 string    `json:"name"`
+	Description          string    `json:"description,omitempty"`
+	StartDate            string    `json:"start_date,omitempty"`
+	EndDate              string    `json:"end_date,omitempty"`
 	WorkforceControlMode string    `json:"workforce_control_mode"`
 	Status               string    `json:"status"`
 	CreatedAt            time.Time `json:"created_at"`
@@ -25,41 +28,34 @@ type Project struct {
 
 // WorkOrder representa uma ordem de serviço de um projeto.
 type WorkOrder struct {
-	ID        string    `json:"id"`
-	ProjectID string    `json:"project_id"`
-	UnitID    *string   `json:"unit_id,omitempty"`
-	Number    string    `json:"number"`
-	Title     string    `json:"title"`
-	Priority  string    `json:"priority"`
-	Status    string    `json:"status"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
+	ID               string    `json:"id"`
+	ProjectID        string    `json:"project_id"`
+	UnitID           *string   `json:"unit_id,omitempty"`
+	Number           string    `json:"number"`
+	Title            string    `json:"title"`
+	Description      string    `json:"description,omitempty"`
+	Priority         string    `json:"priority"`
+	Status           string    `json:"status"`
+	PlannedStartDate string    `json:"planned_start_date,omitempty"`
+	PlannedEndDate   string    `json:"planned_end_date,omitempty"`
+	CreatedAt        time.Time `json:"created_at"`
+	UpdatedAt        time.Time `json:"updated_at"`
 }
 
 // Activity representa uma atividade de uma ordem de serviço.
 type Activity struct {
-	ID              string    `json:"id"`
-	WorkOrderID     string    `json:"work_order_id"`
-	Title           string    `json:"title"`
-	Priority        string    `json:"priority"`
-	Status          string    `json:"status"`
-	PlannedProgress float64   `json:"planned_progress"`
-	ActualProgress  float64   `json:"actual_progress"`
-	CreatedAt       time.Time `json:"created_at"`
-	UpdatedAt       time.Time `json:"updated_at"`
-}
-
-// FieldReport representa um relatório diário de obra (RDO).
-type FieldReport struct {
-	ID           string    `json:"id"`
-	ProjectID    string    `json:"project_id"`
-	ReportNumber string    `json:"report_number"`
-	ReportDate   string    `json:"report_date"`
-	Status       string    `json:"status"`
-	Version      int       `json:"version"`
-	Payload      *string   `json:"payload,omitempty"`
-	CreatedAt    time.Time `json:"created_at"`
-	UpdatedAt    time.Time `json:"updated_at"`
+	ID               string    `json:"id"`
+	WorkOrderID      string    `json:"work_order_id"`
+	Title            string    `json:"title"`
+	Description      string    `json:"description,omitempty"`
+	Priority         string    `json:"priority"`
+	Status           string    `json:"status"`
+	PlannedProgress  float64   `json:"planned_progress"`
+	ActualProgress   float64   `json:"actual_progress"`
+	PlannedStartDate string    `json:"planned_start_date,omitempty"`
+	PlannedEndDate   string    `json:"planned_end_date,omitempty"`
+	CreatedAt        time.Time `json:"created_at"`
+	UpdatedAt        time.Time `json:"updated_at"`
 }
 
 // SyncRecord representa um item da fila de sincronização offline.
@@ -84,8 +80,10 @@ type User struct {
 	Name         string    `json:"name"`
 	Email        string    `json:"email"`
 	Role         string    `json:"role"`
+	Permissions  []string  `json:"permissions,omitempty"`
 	Status       string    `json:"status"`
 	PasswordHash string    `json:"-"`
+	AuthVersion  int       `json:"-"`
 	CreatedAt    time.Time `json:"created_at"`
 	UpdatedAt    time.Time `json:"updated_at"`
 }

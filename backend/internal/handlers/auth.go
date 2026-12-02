@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/victor4710hugo-rgb/RDO/backend/internal/services"
@@ -75,7 +76,7 @@ func (h *AuthHandler) RequireAuth(next http.HandlerFunc) http.HandlerFunc {
 		}
 
 		tokenStr := strings.TrimSpace(strings.TrimPrefix(authHeader, "Bearer "))
-		claims, err := h.service.ParseToken(tokenStr)
+		claims, err := h.service.ValidateSession(tokenStr)
 		if err != nil {
 			writeError(w, http.StatusUnauthorized, services.ErrInvalidToken.Error())
 			return
@@ -105,6 +106,25 @@ func (h *AuthHandler) RequireRole(allowedRoles ...string) func(http.HandlerFunc)
 				return
 			}
 
+			next(w, r)
+		})
+	}
+}
+
+// RequirePermission exige que o usuário autenticado possua a permissão informada (ou seja admin mestre).
+func (h *AuthHandler) RequirePermission(permissionCode string) func(http.HandlerFunc) http.HandlerFunc {
+	code := strings.ToLower(strings.TrimSpace(permissionCode))
+	return func(next http.HandlerFunc) http.HandlerFunc {
+		return h.RequireAuth(func(w http.ResponseWriter, r *http.Request) {
+			claims, ok := ClaimsFromContext(r.Context())
+			if !ok {
+				writeError(w, http.StatusUnauthorized, "não autenticado")
+				return
+			}
+			if !strings.EqualFold(claims.Role, "admin") && !slices.Contains(claims.Permissions, code) {
+				writeError(w, http.StatusForbidden, "permissão insuficiente para este recurso")
+				return
+			}
 			next(w, r)
 		})
 	}

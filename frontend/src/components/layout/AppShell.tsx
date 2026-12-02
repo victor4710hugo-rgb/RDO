@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/components/auth/AuthProvider";
+import { PwaRegister } from "@/components/sync/PwaRegister";
 import Sidebar from "./Sidebar";
 import Topbar from "./Topbar";
 
@@ -25,6 +26,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="app">
+      <PwaRegister />
       <div
         className={`backdrop${menuOpen ? " open" : ""}`}
         onClick={() => setMenuOpen(false)}

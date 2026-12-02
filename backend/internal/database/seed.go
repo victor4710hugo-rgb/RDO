@@ -17,6 +17,9 @@ func Seed(db *sql.DB) error {
 	if err := seedOperational(db); err != nil {
 		return err
 	}
+	if err := seedSupportCatalog(db); err != nil {
+		return err
+	}
 	return seedAdmin(db)
 }
 
