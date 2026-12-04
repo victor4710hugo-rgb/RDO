@@ -18,7 +18,7 @@ export class ApiError extends Error {
 }
 
 export interface RequestOptions {
-  method?: "GET" | "POST" | "PUT" | "DELETE";
+  method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   body?: unknown;
   skipAuthRedirect?: boolean;
 }
@@ -69,24 +69,37 @@ export async function request<T>(
   return (await response.json()) as T;
 }
 
-export function useApi<T>(loader: () => Promise<T>) {
+export function useApi<T>(loader: () => Promise<T>, enabled = true) {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [tick, setTick] = useState(0);
 
   const reload = useCallback(() => {
+    if (!enabled) return;
     setLoading(true);
     setError(null);
     setTick((prev) => prev + 1);
-  }, []);
+  }, [enabled]);
 
   useEffect(() => {
+    if (!enabled) {
+      return;
+    }
     let alive = true;
+    queueMicrotask(() => {
+      if (alive) {
+        setLoading(true);
+        setError(null);
+      }
+    });
 
     loader()
       .then((result) => {
-        if (alive) setData(result);
+        if (alive) {
+          setData(result);
+          setError(null);
+        }
       })
       .catch((err: Error) => {
         if (alive) setError(err.message);
@@ -99,7 +112,7 @@ export function useApi<T>(loader: () => Promise<T>) {
       alive = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tick]);
+  }, [tick, enabled]);
 
-  return { data, error, loading, reload };
+  return { data, error, loading: enabled ? loading : false, reload };
 }

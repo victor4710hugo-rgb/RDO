@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/components/auth/AuthProvider";
+import { hasPermission, isManagement } from "@/lib/access";
 import {
   IconActivities,
   IconDashboard,
@@ -14,19 +15,12 @@ import {
   IconWorkOrders,
 } from "@/components/ui/Icons";
 
-const operationLinks = [
-  { href: "/", label: "Dashboard", icon: IconDashboard },
-  { href: "/projetos", label: "Projetos", icon: IconProjects },
-  { href: "/ordens-servico", label: "Ordens de Serviço", icon: IconWorkOrders },
-  { href: "/atividades", label: "Atividades", icon: IconActivities },
-  { href: "/rdo", label: "Relatórios (RDO)", icon: IconRdo },
-  { href: "/sincronizacao", label: "Sincronização", icon: IconSync },
-];
-
-const adminLinks = [
-  { href: "/usuarios", label: "Usuários", icon: IconUsers },
-  { href: "/papeis", label: "Papéis e Permissões", icon: IconRoles },
-];
+interface NavItem {
+  href: string;
+  label: string;
+  icon: typeof IconDashboard;
+  visible: boolean;
+}
 
 export default function Sidebar({
   open = false,
@@ -37,9 +31,63 @@ export default function Sidebar({
 }) {
   const pathname = usePathname();
   const { user } = useAuth();
-  const isAdmin = user?.role === "admin";
+  const manager = isManagement(user);
+  const isFieldOnly = !manager && user?.visibility_scope === "activity";
+  const isAdmin = user?.role.trim().toLowerCase() === "admin";
 
-  function renderLink(link: (typeof operationLinks)[number]) {
+  const operationLinks: NavItem[] = [
+    { href: "/", label: "Dashboard", icon: IconDashboard, visible: true },
+    {
+      href: "/projetos",
+      label: "Projetos",
+      icon: IconProjects,
+      visible: hasPermission(user, "projects.read") && !isFieldOnly,
+    },
+    {
+      href: "/ordens-servico",
+      label: "Ordens de Serviço",
+      icon: IconWorkOrders,
+      visible: hasPermission(user, "work_orders.read") && !isFieldOnly,
+    },
+    {
+      href: "/atividades",
+      label: "Atividades",
+      icon: IconActivities,
+      visible: hasPermission(user, "activities.read"),
+    },
+    {
+      href: "/rdo",
+      label: "Relatórios (RDO)",
+      icon: IconRdo,
+      visible: hasPermission(user, "rdo.read"),
+    },
+    {
+      href: "/sincronizacao",
+      label: "Sincronização",
+      icon: IconSync,
+      visible:
+        hasPermission(user, "sync.pull") ||
+        hasPermission(user, "sync.push") ||
+        hasPermission(user, "rdo.read"),
+    },
+  ].filter((item) => item.visible);
+
+  const adminLinks: NavItem[] = [
+    {
+      href: "/usuarios",
+      label: "Usuários",
+      icon: IconUsers,
+      visible: hasPermission(user, "users.manage"),
+    },
+    {
+      href: "/papeis",
+      label: "Papéis e Permissões",
+      icon: IconRoles,
+      visible: isAdmin,
+    },
+  ].filter((item) => item.visible);
+
+  function renderLink(link: NavItem) {
     const isActive =
       link.href === "/" ? pathname === "/" : pathname.startsWith(link.href);
     const Icon = link.icon;
@@ -72,7 +120,7 @@ export default function Sidebar({
           {operationLinks.map(renderLink)}
         </div>
 
-        {isAdmin && (
+        {adminLinks.length > 0 && (
           <div className="nav-group">
             <div className="nav-label">Administração</div>
             {adminLinks.map(renderLink)}

@@ -15,11 +15,20 @@ func classifyOpWriteErr(err error) error {
 	switch {
 	case strings.Contains(msg, "unique"):
 		return ErrWorkOrderNumberExists
-	case strings.Contains(msg, "foreign key"):
-		return ErrInvalidOperationRef
 	default:
-		return err
+		return classifyReferenceWriteErr(err)
 	}
+}
+
+func classifyReferenceWriteErr(err error) error {
+	if strings.Contains(strings.ToLower(err.Error()), "foreign key") {
+		return ErrInvalidOperationRef
+	}
+	return err
+}
+
+func isUniqueConstraintError(err error) bool {
+	return strings.Contains(strings.ToLower(err.Error()), "unique")
 }
 
 func recordEntityAudit(tx *sql.Tx, actorID, entityType, entityID, action string, oldVal, newVal any, nowStr string) error {

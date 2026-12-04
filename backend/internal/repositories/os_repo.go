@@ -103,6 +103,13 @@ func (r *Repository) ListWorkOrdersByUserAndView(userID, view string) ([]models.
 					AND ` + workerAssignmentIdentityMatch("wa", "date('now')") + `
 					AND wa.end_date IS NOT NULL AND wa.end_date < date('now')
 			)
+			OR EXISTS (
+				SELECT 1 FROM activities a
+				JOIN activity_assignments aa ON aa.activity_id = a.id
+				WHERE a.work_order_id = work_orders.id AND a.deleted_at IS NULL
+					AND ` + workerAssignmentIdentityMatch("aa", "date('now')") + `
+					AND aa.end_date IS NOT NULL AND aa.end_date < date('now')
+			)
 		`
 	default:
 		statusFilter := ""
@@ -127,8 +134,9 @@ func (r *Repository) ListWorkOrdersByUserAndView(userID, view string) ([]models.
 	query := workOrderSelect + ` WHERE deleted_at IS NULL AND (` + scopeClause + `) ORDER BY number`
 	var args []any
 	if view == "history" {
-		args = append(workerAssignmentArgs(userID), workerAssignmentArgs(userID)...)
-		args = append(args, workerAssignmentArgs(userID)...)
+		for range 4 {
+			args = append(args, workerAssignmentArgs(userID)...)
+		}
 	} else {
 		args = append(workerAssignmentArgs(userID), workerAssignmentArgs(userID)...)
 	}

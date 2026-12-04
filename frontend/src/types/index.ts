@@ -5,3 +5,4 @@ export * from "./os";
 export * from "./activity";
 export * from "./rdo";
 export * from "./sync";
+export * from "./dashboard";

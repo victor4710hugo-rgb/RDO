@@ -8,12 +8,7 @@ import (
 
 // ListTeams retorna todas as equipes ativas ordenadas por nome.
 func (r *Repository) ListTeams() ([]models.Team, error) {
-	rows, err := r.db.Query(`
-		SELECT id, name, team_type, COALESCE(description, ''), status
-		FROM teams
-		WHERE status = 'active'
-		ORDER BY name
-	`)
+	rows, err := r.db.Query(teamSelect + ` WHERE status = 'active' ORDER BY name`)
 	if err != nil {
 		return nil, fmt.Errorf("listar equipes: %w", err)
 	}
@@ -21,11 +16,11 @@ func (r *Repository) ListTeams() ([]models.Team, error) {
 
 	teams := make([]models.Team, 0)
 	for rows.Next() {
-		var t models.Team
-		if err := rows.Scan(&t.ID, &t.Name, &t.TeamType, &t.Description, &t.Status); err != nil {
+		team, err := scanTeam(rows)
+		if err != nil {
 			return nil, fmt.Errorf("ler equipe: %w", err)
 		}
-		teams = append(teams, t)
+		teams = append(teams, team)
 	}
 	return teams, rows.Err()
 }

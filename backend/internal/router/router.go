@@ -25,12 +25,15 @@ func New(repo *repositories.Repository) (*http.ServeMux, error) {
 	fieldReports := handlers.NewFieldReportsHandler(rdoSvc)
 	users := handlers.NewUsersHandler(services.NewUserService(repo))
 	workers := handlers.NewWorkersHandler(services.NewWorkerService(repo))
+	orgTeam := handlers.NewOrgTeamHandler(services.NewOrgTeamService(repo))
+	dashboard := handlers.NewDashboardHandler(services.NewDashboardService(repo))
 	assignments := handlers.NewAssignmentsHandler(services.NewAssignmentService(repo))
 	roles := handlers.NewRolesHandler(services.NewRoleService(repo))
 	sync := handlers.NewSyncHandler(services.NewSyncService(repo, rdoSvc))
 
 	onlyAdmin := auth.RequireRole("admin")
 	manageUsers := auth.RequirePermission("users.manage")
+	readProjects := auth.RequirePermission("projects.read")
 	writeProjects := auth.RequirePermission("projects.write")
 	writeWorkOrders := auth.RequirePermission("work_orders.write")
 	writeActivities := auth.RequirePermission("activities.write")
@@ -41,6 +44,7 @@ func New(repo *repositories.Repository) (*http.ServeMux, error) {
 
 	// Sessão (qualquer usuário autenticado)
 	mux.HandleFunc("GET /api/v1/auth/me", auth.RequireAuth(auth.Me))
+	mux.HandleFunc("GET /api/v1/dashboard/health-ratios", auth.RequireAuth(dashboard.HealthRatios))
 
 	// Gerenciador de papéis e permissões (exclusivo admin)
 	mux.HandleFunc("GET /api/v1/permissions", onlyAdmin(roles.ListPermissions))
@@ -59,6 +63,22 @@ func New(repo *repositories.Repository) (*http.ServeMux, error) {
 
 	// Vínculo explícito entre trabalhador e conta, restrito à gerência.
 	mux.HandleFunc("PATCH /api/v1/workers/{id}/user-link", auth.RequireRole("admin", "gerente")(workers.LinkUser))
+
+	// Empresas, pessoas e equipes operacionais
+	mux.HandleFunc("GET /api/v1/organizations", readProjects(orgTeam.ListOrganizations))
+	mux.HandleFunc("POST /api/v1/organizations", writeProjects(orgTeam.CreateOrganization))
+	mux.HandleFunc("PUT /api/v1/organizations/{id}", writeProjects(orgTeam.UpdateOrganization))
+	mux.HandleFunc("GET /api/v1/workers", readProjects(workers.List))
+	mux.HandleFunc("GET /api/v1/workers/{id}", readProjects(workers.GetByID))
+	mux.HandleFunc("POST /api/v1/workers", writeProjects(workers.Create))
+	mux.HandleFunc("PUT /api/v1/workers/{id}", writeProjects(workers.Update))
+	mux.HandleFunc("DELETE /api/v1/workers/{id}", writeProjects(workers.Delete))
+	mux.HandleFunc("POST /api/v1/teams", writeProjects(orgTeam.CreateTeam))
+	mux.HandleFunc("PUT /api/v1/teams/{id}", writeProjects(orgTeam.UpdateTeam))
+	mux.HandleFunc("DELETE /api/v1/teams/{id}", writeProjects(orgTeam.DeleteTeam))
+	mux.HandleFunc("GET /api/v1/teams/{id}/members", readProjects(orgTeam.ListTeamMembers))
+	mux.HandleFunc("POST /api/v1/teams/{id}/members", writeProjects(orgTeam.AddTeamMember))
+	mux.HandleFunc("PATCH /api/v1/teams/{id}/members/{memberId}/close", writeProjects(orgTeam.CloseTeamMember))
 
 	// Clientes e Projetos
 	mux.HandleFunc("GET /api/v1/clients", auth.RequirePermission("projects.read")(operations.Clients))

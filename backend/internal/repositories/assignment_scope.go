@@ -50,3 +50,29 @@ func workerAssignmentScope(alias string) string {
 func workerAssignmentArgs(userID string) []any {
 	return []any{userID, userID, userID, userID}
 }
+
+// workerActivityVisibleScope centraliza a visibilidade direta e a herdada por liderança da OS.
+func workerActivityVisibleScope(actAlias string, activeOnly bool) string {
+	activityScope := workerAssignmentIdentityMatch("aa", "date('now')")
+	workOrderScope := workerAssignmentIdentityMatch("wa", "date('now')")
+	if activeOnly {
+		activityScope = workerAssignmentScope("aa")
+		workOrderScope = workerAssignmentScope("wa")
+	}
+	return fmt.Sprintf(`(
+		EXISTS (
+			SELECT 1 FROM activity_assignments aa
+			WHERE aa.activity_id = %[1]s.id AND %[2]s
+		)
+		OR EXISTS (
+			SELECT 1 FROM work_order_assignments wa
+			WHERE wa.work_order_id = %[1]s.work_order_id
+				AND wa.assignment_role IN ('leader','co_leader')
+				AND %[3]s
+		)
+	)`, actAlias, activityScope, workOrderScope)
+}
+
+func workerActivityVisibleArgs(userID string) []any {
+	return append(workerAssignmentArgs(userID), workerAssignmentArgs(userID)...)
+}

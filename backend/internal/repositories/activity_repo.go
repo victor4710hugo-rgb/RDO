@@ -118,18 +118,7 @@ func (r *Repository) ListActivitiesByUserAndView(userID, view string) ([]models.
 		if view == "active" {
 			statusFilter = "AND activities.status NOT IN ('done','cancelled') "
 		}
-		scopeClause = statusFilter + `(
-			EXISTS (
-				SELECT 1 FROM activity_assignments aa
-				WHERE aa.activity_id = activities.id AND ` + workerAssignmentScope("aa") + `
-			)
-			OR EXISTS (
-				SELECT 1 FROM work_order_assignments wa
-				WHERE wa.work_order_id = activities.work_order_id
-					AND wa.assignment_role IN ('leader','co_leader')
-					AND ` + workerAssignmentScope("wa") + `
-			)
-		)`
+		scopeClause = statusFilter + workerActivityVisibleScope("activities", true)
 	}
 
 	query := activitySelect + ` WHERE deleted_at IS NULL AND (` + scopeClause + `) ORDER BY title`
@@ -139,7 +128,7 @@ func (r *Repository) ListActivitiesByUserAndView(userID, view string) ([]models.
 			args = append(args, workerAssignmentArgs(userID)...)
 		}
 	} else {
-		args = append(workerAssignmentArgs(userID), workerAssignmentArgs(userID)...)
+		args = workerActivityVisibleArgs(userID)
 	}
 
 	rows, err := r.db.Query(query, args...)

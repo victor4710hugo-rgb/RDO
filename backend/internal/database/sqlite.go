@@ -1,4 +1,3 @@
-
 package database
 
 import (
@@ -33,6 +32,9 @@ func Open() (*sql.DB, error) {
 	if err != nil {
 		return nil, fmt.Errorf("abrir banco: %w", err)
 	}
+
+	// Serializa operações locais no SQLite e protege a geração sequencial de matrículas.
+	db.SetMaxOpenConns(1)
 
 	ctx := context.Background()
 

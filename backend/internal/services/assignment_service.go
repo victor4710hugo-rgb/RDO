@@ -120,19 +120,19 @@ func normalizeAssignmentInput(in models.AssignmentInput) (models.AssignmentInput
 	if startDate == "" {
 		startDate = time.Now().UTC().Format("2006-01-02")
 	} else {
-		parsedStart, err := time.Parse("02/01/2006", startDate)
+		parsedStart, err := normalizeFlexibleDate(startDate)
 		if err != nil {
-			return in, validationError("start_date deve estar no formato DD/MM/AAAA")
+			return in, validationError("start_date deve estar no formato DD/MM/AAAA ou YYYY-MM-DD")
 		}
-		startDate = parsedStart.Format("2006-01-02")
+		startDate = parsedStart
 	}
 	endDate := strings.TrimSpace(in.EndDate)
 	if endDate != "" {
-		parsedEnd, err := time.Parse("02/01/2006", endDate)
+		parsedEnd, err := normalizeFlexibleDate(endDate)
 		if err != nil {
-			return in, validationError("end_date deve estar no formato DD/MM/AAAA")
+			return in, validationError("end_date deve estar no formato DD/MM/AAAA ou YYYY-MM-DD")
 		}
-		endDate = parsedEnd.Format("2006-01-02")
+		endDate = parsedEnd
 	}
 	if err := validateDateRange(startDate, endDate); err != nil {
 		return in, err
@@ -152,12 +152,11 @@ func normalizeOptionalEndDate(endDate *string) (*string, error) {
 		return nil, nil
 	}
 	trimmed := strings.TrimSpace(*endDate)
-	parsed, err := time.Parse("02/01/2006", trimmed)
+	parsed, err := normalizeFlexibleDate(trimmed)
 	if err != nil {
-		return nil, validationError("end_date deve estar no formato DD/MM/AAAA")
+		return nil, validationError("end_date deve estar no formato DD/MM/AAAA ou YYYY-MM-DD")
 	}
-	normalized := parsed.Format("2006-01-02")
-	return &normalized, nil
+	return &parsed, nil
 }
 
 func normalizeCloseDate(raw string) (string, error) {
@@ -165,9 +164,9 @@ func normalizeCloseDate(raw string) (string, error) {
 	if trimmed == "" {
 		return time.Now().UTC().Format("2006-01-02"), nil
 	}
-	parsed, err := time.Parse("02/01/2006", trimmed)
+	parsed, err := normalizeFlexibleDate(trimmed)
 	if err != nil {
-		return "", validationError("end_date deve estar no formato DD/MM/AAAA")
+		return "", validationError("end_date deve estar no formato DD/MM/AAAA ou YYYY-MM-DD")
 	}
-	return parsed.Format("2006-01-02"), nil
+	return parsed, nil
 }

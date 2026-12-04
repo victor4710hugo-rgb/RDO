@@ -7,6 +7,8 @@ import (
 	"strings"
 )
 
+var ErrActivityProjectMismatch = errors.New("atividade informada não pertence ao projeto do RDO")
+
 // ============================================================================
 // VALIDAÇÃO DE ESCOPO E TOLERÂNCIA OFFLINE DO RDO (`report_date`)
 // ============================================================================
@@ -16,6 +18,32 @@ import (
 func (r *Repository) ValidateWorkerReportScope(actorID, projectID, reportDate string, activityIDs []string) error {
 	if strings.TrimSpace(actorID) == "" {
 		return ErrActivityOutOfScope
+	}
+
+	for _, rawActID := range activityIDs {
+		actID := strings.TrimSpace(rawActID)
+		if actID == "" {
+			continue
+		}
+		var status, activityProjectID string
+		err := r.db.QueryRow(`
+			SELECT a.status, wo.project_id
+			FROM activities a
+			JOIN work_orders wo ON wo.id = a.work_order_id
+			WHERE a.id = ? AND a.deleted_at IS NULL AND wo.deleted_at IS NULL
+		`, actID).Scan(&status, &activityProjectID)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrActivityNotFound
+		}
+		if err != nil {
+			return fmt.Errorf("consultar atividade do RDO: %w", err)
+		}
+		if activityProjectID != projectID {
+			return ErrActivityProjectMismatch
+		}
+		if status == "done" || status == "cancelled" {
+			return ErrTargetClosedForUpdates
+		}
 	}
 
 	var isGlobal int
@@ -67,20 +95,10 @@ func (r *Repository) ValidateWorkerReportScope(actorID, projectID, reportDate st
 	}
 
 	for _, actID := range activityIDs {
-		var status string
-		err := r.db.QueryRow(
-			`SELECT status FROM activities WHERE id = ? AND deleted_at IS NULL`, actID,
-		).Scan(&status)
-		if errors.Is(err, sql.ErrNoRows) {
-			return ErrActivityNotFound
+		actID = strings.TrimSpace(actID)
+		if actID == "" {
+			continue
 		}
-		if err != nil {
-			return fmt.Errorf("consultar atividade do RDO: %w", err)
-		}
-		if status == "done" || status == "cancelled" {
-			return ErrTargetClosedForUpdates
-		}
-
 		var allowed int
 		q := `
 			SELECT EXISTS (

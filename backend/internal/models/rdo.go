@@ -4,11 +4,12 @@ import "time"
 
 // Team representa uma equipe operacional disponível para alocação no RDO.
 type Team struct {
-	ID          string `json:"id"`
-	Name        string `json:"name"`
-	TeamType    string `json:"team_type"`
-	Description string `json:"description"`
-	Status      string `json:"status"`
+	ID             string  `json:"id"`
+	OrganizationID *string `json:"organization_id,omitempty"`
+	Name           string  `json:"name"`
+	TeamType       string  `json:"team_type"`
+	Description    string  `json:"description"`
+	Status         string  `json:"status"`
 }
 
 // ChecklistItem representa um item de um template de checklist.

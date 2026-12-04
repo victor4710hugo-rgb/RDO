@@ -24,11 +24,15 @@ func NewFieldReportsHandler(service *services.FieldReportService) *FieldReportsH
 
 func mapFieldReportError(w http.ResponseWriter, err error) {
 	switch {
-	case errors.Is(err, services.ErrValidation), errors.Is(err, repositories.ErrInvalidProject):
+	case errors.Is(err, services.ErrValidation),
+		errors.Is(err, repositories.ErrInvalidProject),
+		errors.Is(err, repositories.ErrActivityProjectMismatch),
+		errors.Is(err, repositories.ErrTargetClosedForUpdates):
 		writeError(w, http.StatusBadRequest, err.Error())
 	case errors.Is(err, services.ErrForbiddenAction):
 		writeError(w, http.StatusForbidden, err.Error())
-	case errors.Is(err, repositories.ErrFieldReportNotFound):
+	case errors.Is(err, repositories.ErrFieldReportNotFound),
+		errors.Is(err, repositories.ErrActivityNotFound):
 		writeError(w, http.StatusNotFound, err.Error())
 	case errors.Is(err, repositories.ErrVersionConflict),
 		errors.Is(err, repositories.ErrReportNumberExists),

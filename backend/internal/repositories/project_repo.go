@@ -14,7 +14,7 @@ var (
 	ErrWorkOrderNotFound     = errors.New("ordem de serviço não encontrada")
 	ErrActivityNotFound      = errors.New("atividade não encontrada")
 	ErrWorkOrderNumberExists = errors.New("já existe uma OS com este número neste projeto")
-	ErrInvalidOperationRef   = errors.New("referência informada (cliente, projeto ou OS) não existe")
+	ErrInvalidOperationRef   = errors.New("referência informada (cliente, projeto, organização, pessoa, equipe ou OS) não existe")
 )
 
 const projectSelect = `

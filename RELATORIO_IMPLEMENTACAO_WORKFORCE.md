@@ -4,32 +4,41 @@
 
 Foi implementada a base de pessoas, vínculo opcional entre trabalhador e usuário,
 alocações em OS/atividades, filtros de visão, contexto operacional de autenticação
-e validação de escopo de RDO. A integração HTTP das alocações também foi registrada.
-As validações finais de backend passaram; a integração de interface e alguns ajustes
-de integridade/contrato ainda são necessários, listados ao final.
+validação de escopo de RDO, gestão de organizações/equipes e indicadores do dashboard.
+As validações do backend passaram. A integração de interface e a homologação em ambiente
+integrado permanecem pendentes.
 
 ## O que foi implementado
 
 | Arquivo | Implementação |
 |---|---|
+| [sqlite.go](backend/internal/database/sqlite.go) | Limita o pool SQLite a uma conexão para serializar operações locais e a geração de matrículas. |
 | [0004_workforce_and_assignments.sql](backend/internal/database/0004_workforce_and_assignments.sql) | Adiciona `order_number` (`PES-XXXX`), `client_id`, vínculo opcional 1:1 com usuário e alocações por pessoa/equipe, papel e período. |
 | [migrations.go](backend/internal/database/migrations.go) | Registra a migration v4 e valida FKs após a reconstrução das tabelas. |
 | [models.go](backend/internal/models/models.go) | Acrescenta `WorkerID`, `OrderNumber` e `VisibilityScope` ao modelo `User`. |
+| [workforce.go](backend/internal/models/workforce.go) e [dashboard.go](backend/internal/models/dashboard.go) | Define contratos de pessoas, organizações, equipes, membros e indicadores relativos. |
+| [rdo.go](backend/internal/models/rdo.go) | Acrescenta `OrganizationID` opcional ao modelo de equipe. |
 | [assignment.go](backend/internal/models/assignment.go) | Define os modelos de alocação, payloads de criação/prorrogação/encerramento e contexto operacional. |
-| [assignment_scope.go](backend/internal/repositories/assignment_scope.go) | Centraliza a correspondência por worker, vínculo legado ou equipe e a janela de vigência. |
+| [assignment_scope.go](backend/internal/repositories/assignment_scope.go) | Centraliza a correspondência por worker, vínculo legado, equipe e visibilidade de atividades. |
 | [assignment_repo.go](backend/internal/repositories/assignment_repo.go) | Consulta contexto operacional e lista alocações de OS/atividades. |
 | [assignment_repo_write.go](backend/internal/repositories/assignment_repo_write.go) | Cria, prorroga e encerra alocações com transação e auditoria. |
 | [assignment_repo_helpers.go](backend/internal/repositories/assignment_repo_helpers.go) | Valida alvos, responsáveis e alocações duplicadas. |
 | [assignment_repo_audit.go](backend/internal/repositories/assignment_repo_audit.go) | Persiste auditoria e notifica gerência quando uma frente fica sem liderança vigente. |
-| [assignment_report_scope.go](backend/internal/repositories/assignment_report_scope.go) | Valida o escopo do trabalhador para apontamentos de RDO na data informada. |
-| [os_repo.go](backend/internal/repositories/os_repo.go) e [activity_repo.go](backend/internal/repositories/activity_repo.go) | Adicionam filtros `active`/`history` para listagens globais e por usuário. |
-| [assignment_service.go](backend/internal/services/assignment_service.go) | Valida os payloads e oferece operações de alocação para OS e atividades. |
+| [assignment_report_scope.go](backend/internal/repositories/assignment_report_scope.go) | Valida escopo, existência, status e correspondência projeto–atividade do RDO. |
+| [os_repo.go](backend/internal/repositories/os_repo.go) e [activity_repo.go](backend/internal/repositories/activity_repo.go) | Adicionam filtros `active`/`history`, incluindo prazos encerrados em alocações de atividades. |
+| [worker_read_repo.go](backend/internal/repositories/worker_read_repo.go), [worker_write_repo.go](backend/internal/repositories/worker_write_repo.go) e [worker_repo.go](backend/internal/repositories/worker_repo.go) | Implementam CRUD de pessoas e preservam o vínculo 1:1 com usuário. |
+| [organization_repo.go](backend/internal/repositories/organization_repo.go), [team_repo.go](backend/internal/repositories/team_repo.go) e [team_member_repo.go](backend/internal/repositories/team_member_repo.go) | Implementam organizações, equipes e composição histórica com auditoria. |
+| [dashboard_repo.go](backend/internal/repositories/dashboard_repo.go) | Calcula percentuais agregados e resumo do escopo individual reutilizando a consulta comum de visibilidade. |
+| [assignment_service.go](backend/internal/services/assignment_service.go) e [date.go](backend/internal/services/date.go) | Validam alocações e normalizam datas `DD/MM/AAAA` ou `YYYY-MM-DD` para ISO. |
 | [operations_service.go](backend/internal/services/operations_service.go) e [operations.go](backend/internal/handlers/operations.go) | Validam e encaminham `?view=`; valor inválido retorna HTTP 400. |
 | [field_report_service.go](backend/internal/services/field_report_service.go) | Valida o escopo operacional antes de persistir RDO. |
 | [auth_service.go](backend/internal/services/auth_service.go) | Hidrata worker, matrícula e escopo operacional no login e em `/auth/me`. |
+| [worker_service.go](backend/internal/services/worker_service.go), [org_team_service.go](backend/internal/services/org_team_service.go) e [dashboard_service.go](backend/internal/services/dashboard_service.go) | Validam regras de pessoas, organizações, equipes, membros e indicadores. |
+| [workers.go](backend/internal/handlers/workers.go), [org_team.go](backend/internal/handlers/org_team.go), [team_members.go](backend/internal/handlers/team_members.go) e [dashboard.go](backend/internal/handlers/dashboard.go) | Expõem endpoints de workforce e dashboard com mapeamento explícito de erros. |
 | [assignments.go](backend/internal/handlers/assignments.go) e [router.go](backend/internal/router/router.go) | Expõem as operações de alocação com permissões de leitura/escrita correspondentes; rotas de vínculo de `workers` foram preservadas. |
 
-As rotas registradas são:
+Também foram registradas rotas de CRUD de pessoas e organizações, gestão de equipes/membros
+e `GET /api/v1/dashboard/health-ratios`, além das rotas de alocação:
 
 - `GET/POST /api/v1/work-orders/{id}/assignments`
 - `PATCH /api/v1/work-orders/{id}/assignments/{assignmentId}/extend`
@@ -50,10 +59,16 @@ As rotas registradas são:
   ampliasse a visibilidade de atividades. Após auditoria, o vínculo da OS foi limitado
   a `leader`/`co_leader`, conforme a regra descrita nos comentários; o teste de
   trabalhador executor foi atualizado.
-- **Datas de alocação:** a solicitação pediu entrada `DD/MM/AAAA`, embora o trecho
-  usasse `YYYY-MM-DD`. O serviço aceita `DD/MM/AAAA` e converte para ISO
-  (`YYYY-MM-DD`) antes da persistência/comparação; respostas e banco permanecem ISO.
-  O payload não contém campos de hora; datas padrão usam UTC.
+- **Datas de alocação:** a normalização compartilhada aceita `DD/MM/AAAA` e
+  `YYYY-MM-DD`, convertendo para ISO antes da persistência/comparação; banco e respostas
+  permanecem ISO. Datas padrão usam UTC.
+- **Helpers e contratos existentes:** o CRUD foi integrado aos serviços e arquivos
+  `worker_*` existentes, preservando `LinkUser`; foram reutilizados `nullableStr`,
+  auditoria e classificação de FKs. `WorkerUserLinkInput` não foi duplicado.
+- **Concorrência local:** `SetMaxOpenConns(1)` foi aplicado após revisar os usos de
+  transação do repositório e passou no teste de criação concorrente de matrículas.
+- **Tamanho dos arquivos:** a implementação foi dividida por responsabilidade e os
+  arquivos alterados permaneceram abaixo de 200 linhas.
 - **Erros:** foi criado `ErrTeamNotFound`, ausente no código-base. Erros de consulta,
   parsing e serialização são propagados. A hidratação de contexto em autenticação
   também propaga falhas, em vez de retornar uma sessão aparentemente válida sem os
@@ -86,8 +101,8 @@ As rotas registradas são:
 Após as alterações, passaram:
 
 - `gofmt` nos arquivos Go alterados.
-- `go test -v ./...`, incluindo testes de migration, escopo de trabalhador, ciclo de
-  vida de alocações, filtros de histórico e fluxo relacional de RDO.
+- `go test ./...`, incluindo migration, criação concorrente de matrículas, CRUD de
+  organizações/pessoas/equipes, datas, indicadores, escopo RDO e histórico de atividades.
 - `go vet ./...`.
 - `git diff --check`.
 
@@ -96,25 +111,9 @@ formatação ou whitespace associado a esses avisos.
 
 ## Pendências para operação completa
 
-1. **Interface frontend:** não foram encontrados usos dos endpoints de alocação,
-   `?view=`, `worker_id`, `order_number` ou `visibility_scope` no frontend. É necessário
-   integrar telas para consultar/criar/prorrogar/encerrar alocações e apresentar as
-   visões e contexto recebidos pela API.
-2. **Gestão de trabalhadores:** o roteador mantém o endpoint de vínculo
-   `PATCH /api/v1/workers/{id}/user-link`, mas não há rotas de criação/listagem de
-   workers. Sem cadastro e consulta pela API, alocações dependem de dados já existentes
-   ou de seed/administrador de banco. Confirmar também o fluxo de criação/consulta de
-   equipes disponível para os usuários que farão alocações.
-3. **Integridade projeto–atividade no RDO:** para `activityIDs` informados, o validador
-   confirma vínculo operacional, mas ainda não confirma que cada atividade pertence
-   ao mesmo projeto indicado no RDO. Acrescentar essa verificação antes de considerar
-   completo o isolamento entre projetos.
-4. **Erro de atividade inexistente:** o validador pode retornar `ErrActivityNotFound`,
-   mas o handler de RDO não o traduz atualmente para uma resposta 4xx; o caso pode
-   resultar em HTTP 500. Mapear esse erro como 404 ou 400.
-5. **Histórico de OS:** a consulta `history` de OS inclui alocações de OS com prazo
-   encerrado, mas não inclui OS abertas apenas por prazo encerrado de uma alocação de
-   atividade. Confirmar a regra e, se esperado, acrescentar essa condição.
-6. **Homologação:** validar no ambiente integrado as permissões por papel, notificações
-   de liderança órfã, payloads `DD/MM/AAAA` dos clientes e preservação de dados no
-   banco real antes da implantação.
+1. **Interface frontend:** integrar os endpoints de workforce/alocações, o filtro
+   `?view=`, indicadores e contexto operacional (`worker_id`, `order_number` e
+   `visibility_scope`) nas telas e no fluxo offline-first.
+2. **Homologação:** confirmar permissões por papel, notificações de liderança órfã,
+   compatibilidade dos clientes com os formatos de data e comportamento do pool SQLite
+   no ambiente integrado antes da implantação.

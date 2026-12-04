@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { SyncStatusBadge } from "@/components/sync/SyncStatusBadge";
 import { IconMoon, IconSun } from "@/components/ui/Icons";
+import { scopeLabel } from "@/lib/access";
 import { toggleTheme, type Theme } from "@/lib/theme";
 
 const ROUTE_TITLES: Record<string, string> = {
@@ -14,6 +15,7 @@ const ROUTE_TITLES: Record<string, string> = {
   "/atividades": "Atividades",
   "/rdo": "Relatórios Diários (RDO)",
   "/sincronizacao": "Sincronização Offline",
+  "/pessoas": "Pessoas e Equipes",
   "/usuarios": "Usuários",
   "/papeis": "Papéis e Permissões",
 };
@@ -32,6 +34,7 @@ export default function Topbar({ onMenuToggle }: { onMenuToggle: () => void }) {
   const current = pathname.startsWith("/rdo/")
     ? "Detalhe do RDO"
     : (ROUTE_TITLES[pathname] ?? "Operações");
+  const scopeText = scopeLabel(user?.visibility_scope);
 
   return (
     <header className="topbar">
@@ -54,8 +57,14 @@ export default function Topbar({ onMenuToggle }: { onMenuToggle: () => void }) {
       </button>
       {user && (
         <>
+          {user.order_number && (
+            <span className="badge mono" title="Matrícula operacional vinculada">
+              {user.order_number}
+            </span>
+          )}
           <span className="badge" title={user.email}>
             {user.name} · <span className="mono">{user.role}</span>
+            {scopeText ? ` · ${scopeText}` : ""}
           </span>
           <span className="av" aria-label="Perfil">
             {initials(user.name)}
