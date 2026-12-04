@@ -40,6 +40,19 @@ func NewAuthService(repo *repositories.Repository) (*AuthService, error) {
 	return &AuthService{repo: repo, secret: []byte(secret)}, nil
 }
 
+// hydrateUserOperationalContext preenche `worker_id`, `order_number` e `visibility_scope`
+// na resposta de login e /auth/me para o frontend adaptar menus e visão operacional.
+func (s *AuthService) hydrateUserOperationalContext(user *models.User) error {
+	ctx, err := s.repo.GetOperationalContext(user.ID, user.Role)
+	if err != nil {
+		return err
+	}
+	user.WorkerID = ctx.WorkerID
+	user.OrderNumber = ctx.OrderNumber
+	user.VisibilityScope = ctx.VisibilityScope
+	return nil
+}
+
 func (s *AuthService) Login(email, password string) (string, models.User, error) {
 	email = strings.ToLower(strings.TrimSpace(email))
 	if email == "" || password == "" {
@@ -61,6 +74,9 @@ func (s *AuthService) Login(email, password string) (string, models.User, error)
 		return "", models.User{}, err
 	}
 	user.Permissions = perms
+	if err := s.hydrateUserOperationalContext(&user); err != nil {
+		return "", models.User{}, err
+	}
 
 	now := time.Now().UTC()
 	claims := AuthClaims{
@@ -138,5 +154,8 @@ func (s *AuthService) GetMe(userID string) (models.User, error) {
 		return models.User{}, err
 	}
 	user.Permissions = perms
+	if err := s.hydrateUserOperationalContext(&user); err != nil {
+		return models.User{}, err
+	}
 	return user, nil
 }

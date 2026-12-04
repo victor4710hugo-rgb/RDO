@@ -36,9 +36,22 @@ func scanWorkOrder(scanner interface{ Scan(...any) error }) (models.WorkOrder, e
 	return o, nil
 }
 
-// ListWorkOrders retorna todas as OS não excluídas ordenadas por número.
+// ListWorkOrders retorna todas as OS não excluídas ordenadas por número (visão 360°).
 func (r *Repository) ListWorkOrders() ([]models.WorkOrder, error) {
-	rows, err := r.db.Query(workOrderSelect + ` WHERE deleted_at IS NULL ORDER BY number`)
+	return r.ListWorkOrdersByView("")
+}
+
+// ListWorkOrdersByView filtra todas as OS por visão (`""`, `"active"` ou `"history"`).
+func (r *Repository) ListWorkOrdersByView(view string) ([]models.WorkOrder, error) {
+	where := `WHERE deleted_at IS NULL`
+	switch view {
+	case "active":
+		where += ` AND status NOT IN ('completed','cancelled')`
+	case "history":
+		where += ` AND status IN ('completed','cancelled')`
+	}
+
+	rows, err := r.db.Query(workOrderSelect + " " + where + ` ORDER BY number`)
 	if err != nil {
 		return nil, fmt.Errorf("listar OS: %w", err)
 	}
@@ -55,10 +68,48 @@ func (r *Repository) ListWorkOrders() ([]models.WorkOrder, error) {
 	return orders, rows.Err()
 }
 
-// ListWorkOrdersByUser retorna OS alocadas direta ou indiretamente ao usuário.
+// ListWorkOrdersByUser retorna OS vigentes alocadas direta ou indiretamente ao usuário.
 func (r *Repository) ListWorkOrdersByUser(userID string) ([]models.WorkOrder, error) {
-	query := workOrderSelect + `
-		WHERE deleted_at IS NULL AND (
+	return r.ListWorkOrdersByUserAndView(userID, "")
+}
+
+// ListWorkOrdersByUserAndView aplica o filtro de escopo do trabalhador combinado com
+// `active` (frentes em aberto dentro do prazo) ou `history` (OS concluídas ou prazos encerrados).
+func (r *Repository) ListWorkOrdersByUserAndView(userID, view string) ([]models.WorkOrder, error) {
+	var scopeClause string
+	switch view {
+	case "history":
+		// Histórico imutável: OS concluídas/canceladas onde participou OU alocações cujo prazo já encerrou.
+		scopeClause = `
+			(
+				work_orders.status IN ('completed','cancelled')
+				AND (
+					EXISTS (
+						SELECT 1 FROM work_order_assignments wa
+						WHERE wa.work_order_id = work_orders.id
+							AND ` + workerAssignmentIdentityMatch("wa", "date('now')") + `
+					)
+					OR EXISTS (
+						SELECT 1 FROM activities a
+						JOIN activity_assignments aa ON aa.activity_id = a.id
+						WHERE a.work_order_id = work_orders.id AND a.deleted_at IS NULL
+							AND ` + workerAssignmentIdentityMatch("aa", "date('now')") + `
+					)
+				)
+			)
+			OR EXISTS (
+				SELECT 1 FROM work_order_assignments wa
+				WHERE wa.work_order_id = work_orders.id
+					AND ` + workerAssignmentIdentityMatch("wa", "date('now')") + `
+					AND wa.end_date IS NOT NULL AND wa.end_date < date('now')
+			)
+		`
+	default:
+		statusFilter := ""
+		if view == "active" {
+			statusFilter = "AND work_orders.status NOT IN ('completed','cancelled') "
+		}
+		scopeClause = statusFilter + `(
 			EXISTS (
 				SELECT 1 FROM work_order_assignments wa
 				WHERE wa.work_order_id = work_orders.id AND ` + workerAssignmentScope("wa") + `
@@ -70,9 +121,18 @@ func (r *Repository) ListWorkOrdersByUser(userID string) ([]models.WorkOrder, er
 				WHERE a.work_order_id = work_orders.id AND a.deleted_at IS NULL
 					AND ` + workerAssignmentScope("aa") + `
 			)
-		)
-		ORDER BY number`
-	args := append(workerAssignmentArgs(userID), workerAssignmentArgs(userID)...)
+		)`
+	}
+
+	query := workOrderSelect + ` WHERE deleted_at IS NULL AND (` + scopeClause + `) ORDER BY number`
+	var args []any
+	if view == "history" {
+		args = append(workerAssignmentArgs(userID), workerAssignmentArgs(userID)...)
+		args = append(args, workerAssignmentArgs(userID)...)
+	} else {
+		args = append(workerAssignmentArgs(userID), workerAssignmentArgs(userID)...)
+	}
+
 	rows, err := r.db.Query(query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("listar OS por trabalhador: %w", err)

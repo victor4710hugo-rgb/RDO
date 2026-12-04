@@ -1,6 +1,7 @@
 package services
 
 import (
+	"errors"
 	"strings"
 	"time"
 
@@ -108,7 +109,8 @@ func validateReportRelations(report *models.FieldReport) error {
 	return nil
 }
 
-// Upsert normaliza e valida cabeçalho e relações antes de gravar em transação.
+// Upsert normaliza e valida cabeçalho, relações e escopo operacional (`report_date`)
+// antes de persistir em transação.
 func (s *FieldReportService) Upsert(actorID string, report models.FieldReport) (models.FieldReport, error) {
 	report.ID = strings.TrimSpace(report.ID)
 	report.ProjectID = strings.TrimSpace(report.ProjectID)
@@ -149,6 +151,22 @@ func (s *FieldReportService) Upsert(actorID string, report models.FieldReport) (
 	}
 	if err := validateReportRelations(&report); err != nil {
 		return report, err
+	}
+
+	// Valida escopo operacional e tolerância offline de prazo usando `report.ReportDate`.
+	activityIDs := make([]string, 0, len(report.Activities))
+	for _, a := range report.Activities {
+		activityIDs = append(activityIDs, strings.TrimSpace(a.ActivityID))
+	}
+	if err := s.repo.ValidateWorkerReportScope(actorID, report.ProjectID, report.ReportDate, activityIDs); err != nil {
+		switch {
+		case errors.Is(err, repositories.ErrActivityOutOfScope):
+			return report, forbiddenError(err.Error())
+		case errors.Is(err, repositories.ErrTargetClosedForUpdates):
+			return report, validationError(err.Error())
+		default:
+			return report, err
+		}
 	}
 
 	return s.repo.UpsertFieldReport(actorID, report)

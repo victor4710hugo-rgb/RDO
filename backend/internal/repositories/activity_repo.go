@@ -37,9 +37,22 @@ func scanActivity(scanner interface{ Scan(...any) error }) (models.Activity, err
 	return a, nil
 }
 
-// ListActivities retorna todas as atividades não excluídas ordenadas por título.
+// ListActivities retorna todas as atividades não excluídas ordenadas por título (visão 360°).
 func (r *Repository) ListActivities() ([]models.Activity, error) {
-	rows, err := r.db.Query(activitySelect + ` WHERE deleted_at IS NULL ORDER BY title`)
+	return r.ListActivitiesByView("")
+}
+
+// ListActivitiesByView filtra todas as atividades por visão (`""`, `"active"` ou `"history"`).
+func (r *Repository) ListActivitiesByView(view string) ([]models.Activity, error) {
+	where := `WHERE deleted_at IS NULL`
+	switch view {
+	case "active":
+		where += ` AND status NOT IN ('done','cancelled')`
+	case "history":
+		where += ` AND status IN ('done','cancelled')`
+	}
+
+	rows, err := r.db.Query(activitySelect + " " + where + ` ORDER BY title`)
 	if err != nil {
 		return nil, fmt.Errorf("listar atividades: %w", err)
 	}
@@ -56,10 +69,56 @@ func (r *Repository) ListActivities() ([]models.Activity, error) {
 	return activities, rows.Err()
 }
 
-// ListActivitiesByUser retorna atividades atribuídas ao usuário ou à sua OS.
+// ListActivitiesByUser retorna atividades vigentes no escopo do trabalhador.
 func (r *Repository) ListActivitiesByUser(userID string) ([]models.Activity, error) {
-	query := activitySelect + `
-		WHERE deleted_at IS NULL AND (
+	return r.ListActivitiesByUserAndView(userID, "")
+}
+
+// ListActivitiesByUserAndView aplica a regra de necessidade de saber:
+// - Empregado de linha (`executor`): enxerga apenas atividades onde está inserido.
+// - Líder / Colíder de OS (`leader`, `co_leader`): enxerga todas as atividades da OS liderada.
+// - Visão `history`: preserva atividades concluídas (`done`/`cancelled`) e períodos encerrados.
+func (r *Repository) ListActivitiesByUserAndView(userID, view string) ([]models.Activity, error) {
+	var scopeClause string
+	switch view {
+	case "history":
+		scopeClause = `
+			(
+				activities.status IN ('done','cancelled')
+				AND (
+					EXISTS (
+						SELECT 1 FROM activity_assignments aa
+						WHERE aa.activity_id = activities.id
+							AND ` + workerAssignmentIdentityMatch("aa", "date('now')") + `
+					)
+					OR EXISTS (
+						SELECT 1 FROM work_order_assignments wa
+						WHERE wa.work_order_id = activities.work_order_id
+							AND wa.assignment_role IN ('leader','co_leader')
+							AND ` + workerAssignmentIdentityMatch("wa", "date('now')") + `
+					)
+				)
+			)
+			OR EXISTS (
+				SELECT 1 FROM activity_assignments aa
+				WHERE aa.activity_id = activities.id
+					AND ` + workerAssignmentIdentityMatch("aa", "date('now')") + `
+					AND aa.end_date IS NOT NULL AND aa.end_date < date('now')
+			)
+			OR EXISTS (
+				SELECT 1 FROM work_order_assignments wa
+				WHERE wa.work_order_id = activities.work_order_id
+					AND wa.assignment_role IN ('leader','co_leader')
+					AND ` + workerAssignmentIdentityMatch("wa", "date('now')") + `
+					AND wa.end_date IS NOT NULL AND wa.end_date < date('now')
+			)
+		`
+	default:
+		statusFilter := ""
+		if view == "active" {
+			statusFilter = "AND activities.status NOT IN ('done','cancelled') "
+		}
+		scopeClause = statusFilter + `(
 			EXISTS (
 				SELECT 1 FROM activity_assignments aa
 				WHERE aa.activity_id = activities.id AND ` + workerAssignmentScope("aa") + `
@@ -67,11 +126,22 @@ func (r *Repository) ListActivitiesByUser(userID string) ([]models.Activity, err
 			OR EXISTS (
 				SELECT 1 FROM work_order_assignments wa
 				WHERE wa.work_order_id = activities.work_order_id
+					AND wa.assignment_role IN ('leader','co_leader')
 					AND ` + workerAssignmentScope("wa") + `
 			)
-		)
-		ORDER BY title`
-	args := append(workerAssignmentArgs(userID), workerAssignmentArgs(userID)...)
+		)`
+	}
+
+	query := activitySelect + ` WHERE deleted_at IS NULL AND (` + scopeClause + `) ORDER BY title`
+	var args []any
+	if view == "history" {
+		for range 4 {
+			args = append(args, workerAssignmentArgs(userID)...)
+		}
+	} else {
+		args = append(workerAssignmentArgs(userID), workerAssignmentArgs(userID)...)
+	}
+
 	rows, err := r.db.Query(query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("listar atividades por trabalhador: %w", err)

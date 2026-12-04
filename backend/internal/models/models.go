@@ -75,17 +75,22 @@ type SyncRecord struct {
 }
 
 // User representa um usuário da API. O hash da senha nunca é serializado.
+// Os campos WorkerID, OrderNumber e VisibilityScope hidratam a sessão (/auth/me)
+// para adaptar a navegação e o escopo operacional sem alterar o RBAC.
 type User struct {
-	ID           string    `json:"id"`
-	Name         string    `json:"name"`
-	Email        string    `json:"email"`
-	Role         string    `json:"role"`
-	Permissions  []string  `json:"permissions,omitempty"`
-	Status       string    `json:"status"`
-	PasswordHash string    `json:"-"`
-	AuthVersion  int       `json:"-"`
-	CreatedAt    time.Time `json:"created_at"`
-	UpdatedAt    time.Time `json:"updated_at"`
+	ID              string    `json:"id"`
+	Name            string    `json:"name"`
+	Email           string    `json:"email"`
+	Role            string    `json:"role"`
+	Permissions     []string  `json:"permissions,omitempty"`
+	Status          string    `json:"status"`
+	WorkerID        *string   `json:"worker_id,omitempty"`
+	OrderNumber     string    `json:"order_number,omitempty"`
+	VisibilityScope string    `json:"visibility_scope,omitempty"` // global | leader | activity | none
+	PasswordHash    string    `json:"-"`
+	AuthVersion     int       `json:"-"`
+	CreatedAt       time.Time `json:"created_at"`
+	UpdatedAt       time.Time `json:"updated_at"`
 }
 
 // CreateUserInput é o corpo esperado em POST /api/v1/users.

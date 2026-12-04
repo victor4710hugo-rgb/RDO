@@ -25,6 +25,7 @@ func New(repo *repositories.Repository) (*http.ServeMux, error) {
 	fieldReports := handlers.NewFieldReportsHandler(rdoSvc)
 	users := handlers.NewUsersHandler(services.NewUserService(repo))
 	workers := handlers.NewWorkersHandler(services.NewWorkerService(repo))
+	assignments := handlers.NewAssignmentsHandler(services.NewAssignmentService(repo))
 	roles := handlers.NewRolesHandler(services.NewRoleService(repo))
 	sync := handlers.NewSyncHandler(services.NewSyncService(repo, rdoSvc))
 
@@ -72,12 +73,22 @@ func New(repo *repositories.Repository) (*http.ServeMux, error) {
 	mux.HandleFunc("POST /api/v1/work-orders", writeWorkOrders(operations.CreateWorkOrder))
 	mux.HandleFunc("PUT /api/v1/work-orders/{id}", writeWorkOrders(operations.UpdateWorkOrder))
 	mux.HandleFunc("DELETE /api/v1/work-orders/{id}", writeWorkOrders(operations.DeleteWorkOrder))
+	// Alocações e Colíder em Ordens de Serviço
+	mux.HandleFunc("GET /api/v1/work-orders/{id}/assignments", auth.RequirePermission("work_orders.read")(assignments.ListWorkOrderAssignments))
+	mux.HandleFunc("POST /api/v1/work-orders/{id}/assignments", writeWorkOrders(assignments.CreateWorkOrderAssignment))
+	mux.HandleFunc("PATCH /api/v1/work-orders/{id}/assignments/{assignmentId}/extend", writeWorkOrders(assignments.ExtendWorkOrderAssignment))
+	mux.HandleFunc("PATCH /api/v1/work-orders/{id}/assignments/{assignmentId}/close", writeWorkOrders(assignments.CloseWorkOrderAssignment))
 
 	// Atividades
 	mux.HandleFunc("GET /api/v1/activities", auth.RequirePermission("activities.read")(operations.Activities))
 	mux.HandleFunc("POST /api/v1/activities", writeActivities(operations.CreateActivity))
 	mux.HandleFunc("PUT /api/v1/activities/{id}", writeActivities(operations.UpdateActivity))
 	mux.HandleFunc("DELETE /api/v1/activities/{id}", writeActivities(operations.DeleteActivity))
+	// Alocações e Colíder em Atividades
+	mux.HandleFunc("GET /api/v1/activities/{id}/assignments", auth.RequirePermission("activities.read")(assignments.ListActivityAssignments))
+	mux.HandleFunc("POST /api/v1/activities/{id}/assignments", writeActivities(assignments.CreateActivityAssignment))
+	mux.HandleFunc("PATCH /api/v1/activities/{id}/assignments/{assignmentId}/extend", writeActivities(assignments.ExtendActivityAssignment))
+	mux.HandleFunc("PATCH /api/v1/activities/{id}/assignments/{assignmentId}/close", writeActivities(assignments.CloseActivityAssignment))
 
 	// Catálogos, RDO e Sync
 	mux.HandleFunc("GET /api/v1/teams", auth.RequirePermission("rdo.read")(operations.Teams))

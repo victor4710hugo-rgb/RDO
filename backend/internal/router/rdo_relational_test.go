@@ -4,12 +4,19 @@ import (
 	"encoding/json"
 	"net/http"
 	"testing"
+	"time"
 
+	"github.com/victor4710hugo-rgb/RDO/backend/internal/database"
 	"github.com/victor4710hugo-rgb/RDO/backend/internal/models"
 )
 
 func TestRelationalRDOAndGerenteApprovalFlow(t *testing.T) {
 	mux, adminToken := setupContractRouter(t)
+	db, err := database.Open()
+	if err != nil {
+		t.Fatalf("reabrir banco de teste: %v", err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
 
 	// 1. Valida endpoints de catálogo (teams e checklist-templates)
 	if r := doJSONReq(mux, http.MethodGet, "/api/v1/teams", adminToken, nil); r.Code != http.StatusOK {
@@ -35,6 +42,25 @@ func TestRelationalRDOAndGerenteApprovalFlow(t *testing.T) {
 
 	encToken := loginForToken(t, mux, "enc@test.local", "password123")
 	gerToken := loginForToken(t, mux, "ger@test.local", "password123")
+	scopeBlocked := []byte(`{"id":"rdo-scope-blocked","project_id":"proj-001","report_number":"RDO-SCOPE-BLOCKED","report_date":"2026-12-01","status":"draft","activities":[{"activity_id":"act-001","status":"in_progress"}]}`)
+	assertJSONError(t, doJSONReq(mux, http.MethodPost, "/api/v1/field-reports", encToken, scopeBlocked), http.StatusForbidden)
+	var encID string
+	if err := db.QueryRow(`SELECT id FROM users WHERE email = ?`, "enc@test.local").Scan(&encID); err != nil {
+		t.Fatalf("consultar encarregado: %v", err)
+	}
+	now := time.Now().UTC().Format(time.RFC3339)
+	if _, err := db.Exec(`
+		INSERT INTO workers (id,order_number,user_id,name,worker_type,status,created_at,updated_at)
+		VALUES ('worker-enc','PES-9001',?,'Encarregado 1','internal','active',?,?)
+	`, encID, now, now); err != nil {
+		t.Fatalf("vincular worker ao encarregado: %v", err)
+	}
+	if _, err := db.Exec(`
+		INSERT INTO activity_assignments (id,activity_id,worker_id,assignment_role,start_date,created_at)
+		VALUES ('aa-enc-rdo','act-001','worker-enc','executor','2026-12-01',?)
+	`, now); err != nil {
+		t.Fatalf("alocar worker à atividade do RDO: %v", err)
+	}
 
 	// 3. OS inexistente no RDO -> 400
 	badWO := []byte(`{"id":"rdo-bad-wo","project_id":"proj-001","report_number":"RDO-BAD","report_date":"2026-12-01","status":"draft","weather_condition":"Ensolarado","work_orders":[{"work_order_id":"os-inexistente"}]}`)

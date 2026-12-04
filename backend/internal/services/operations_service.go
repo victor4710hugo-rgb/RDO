@@ -46,6 +46,16 @@ func validateDateRange(start, end string) error {
 	return nil
 }
 
+func normalizeViewMode(raw string) (string, error) {
+	v := strings.ToLower(strings.TrimSpace(raw))
+	switch v {
+	case "", "active", "history":
+		return v, nil
+	default:
+		return "", validationError("parâmetro view permitido: active ou history")
+	}
+}
+
 func (s *OperationsService) ListClients() ([]models.Client, error) { return s.repo.ListClients() }
 func (s *OperationsService) ListTeams() ([]models.Team, error)     { return s.repo.ListTeams() }
 
@@ -59,18 +69,36 @@ func (s *OperationsService) ListProjectsForActor(userID, role string) ([]models.
 
 // ListWorkOrdersForActor retorna OS de acordo com o escopo operacional do usuário.
 func (s *OperationsService) ListWorkOrdersForActor(userID, role string) ([]models.WorkOrder, error) {
-	if hasGlobalOperationsScope(role) {
-		return s.repo.ListWorkOrders()
+	return s.ListWorkOrdersForActorWithView(userID, role, "")
+}
+
+// ListWorkOrdersForActorWithView aplica escopo do ator + filtro de visão (`active` ou `history`).
+func (s *OperationsService) ListWorkOrdersForActorWithView(userID, role, viewRaw string) ([]models.WorkOrder, error) {
+	view, err := normalizeViewMode(viewRaw)
+	if err != nil {
+		return nil, err
 	}
-	return s.repo.ListWorkOrdersByUser(userID)
+	if hasGlobalOperationsScope(role) {
+		return s.repo.ListWorkOrdersByView(view)
+	}
+	return s.repo.ListWorkOrdersByUserAndView(userID, view)
 }
 
 // ListActivitiesForActor retorna atividades de acordo com o escopo operacional do usuário.
 func (s *OperationsService) ListActivitiesForActor(userID, role string) ([]models.Activity, error) {
-	if hasGlobalOperationsScope(role) {
-		return s.repo.ListActivities()
+	return s.ListActivitiesForActorWithView(userID, role, "")
+}
+
+// ListActivitiesForActorWithView aplica escopo do ator + filtro de visão (`active` ou `history`).
+func (s *OperationsService) ListActivitiesForActorWithView(userID, role, viewRaw string) ([]models.Activity, error) {
+	view, err := normalizeViewMode(viewRaw)
+	if err != nil {
+		return nil, err
 	}
-	return s.repo.ListActivitiesByUser(userID)
+	if hasGlobalOperationsScope(role) {
+		return s.repo.ListActivitiesByView(view)
+	}
+	return s.repo.ListActivitiesByUserAndView(userID, view)
 }
 
 // hasGlobalOperationsScope libera consultas globais para os papéis de gerência.

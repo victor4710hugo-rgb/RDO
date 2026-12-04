@@ -63,8 +63,13 @@ func (h *OperationsHandler) WorkOrders(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnauthorized, "não autenticado")
 		return
 	}
-	orders, err := h.service.ListWorkOrdersForActor(claims.UserID, claims.Role)
+	view := r.URL.Query().Get("view")
+	orders, err := h.service.ListWorkOrdersForActorWithView(claims.UserID, claims.Role, view)
 	if err != nil {
+		if errors.Is(err, services.ErrValidation) {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
 		writeError(w, http.StatusInternalServerError, "erro interno ao listar ordens de serviço")
 		return
 	}
@@ -77,8 +82,13 @@ func (h *OperationsHandler) Activities(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnauthorized, "não autenticado")
 		return
 	}
-	activities, err := h.service.ListActivitiesForActor(claims.UserID, claims.Role)
+	view := r.URL.Query().Get("view")
+	activities, err := h.service.ListActivitiesForActorWithView(claims.UserID, claims.Role, view)
 	if err != nil {
+		if errors.Is(err, services.ErrValidation) {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
 		writeError(w, http.StatusInternalServerError, "erro interno ao listar atividades")
 		return
 	}

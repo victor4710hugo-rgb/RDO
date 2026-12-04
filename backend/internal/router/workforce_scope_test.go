@@ -77,7 +77,7 @@ func TestOperationalWorkerScope(t *testing.T) {
 	for path, ids := range map[string][]string{
 		"/api/v1/projects":    {"proj-001", "project-2"},
 		"/api/v1/work-orders": {"os-001", "wo-2"},
-		"/api/v1/activities":  {"act-001", "act-active"},
+		"/api/v1/activities":  {"act-active"},
 	} {
 		assertListIDs(t, mux, path, operatorToken, ids)
 	}
@@ -87,7 +87,7 @@ func TestOperationalWorkerScope(t *testing.T) {
 	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &syncResp) != nil {
 		t.Fatalf("sync scoped retornou %d: %s", rec.Code, rec.Body.String())
 	}
-	if len(syncResp.Projects) != 2 || len(syncResp.WorkOrders) != 2 || len(syncResp.Activities) != 2 {
+	if len(syncResp.Projects) != 2 || len(syncResp.WorkOrders) != 2 || len(syncResp.Activities) != 1 {
 		t.Fatalf("sync ignorou escopo de worker: projects=%d work_orders=%d activities=%d",
 			len(syncResp.Projects), len(syncResp.WorkOrders), len(syncResp.Activities))
 	}
