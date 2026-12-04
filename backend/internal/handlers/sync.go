@@ -37,7 +37,12 @@ func mapSyncError(w http.ResponseWriter, err error) {
 
 // Pull atende GET /api/v1/sync/pull?since=...
 func (h *SyncHandler) Pull(w http.ResponseWriter, r *http.Request) {
-	resp, err := h.service.Pull(r.URL.Query().Get("since"))
+	claims, ok := ClaimsFromContext(r.Context())
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "não autenticado")
+		return
+	}
+	resp, err := h.service.Pull(claims.UserID, claims.Role, r.URL.Query().Get("since"))
 	if err != nil {
 		mapSyncError(w, err)
 		return

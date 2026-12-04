@@ -24,6 +24,7 @@ func New(repo *repositories.Repository) (*http.ServeMux, error) {
 	rdoSvc := services.NewFieldReportService(repo)
 	fieldReports := handlers.NewFieldReportsHandler(rdoSvc)
 	users := handlers.NewUsersHandler(services.NewUserService(repo))
+	workers := handlers.NewWorkersHandler(services.NewWorkerService(repo))
 	roles := handlers.NewRolesHandler(services.NewRoleService(repo))
 	sync := handlers.NewSyncHandler(services.NewSyncService(repo, rdoSvc))
 
@@ -54,6 +55,9 @@ func New(repo *repositories.Repository) (*http.ServeMux, error) {
 	mux.HandleFunc("POST /api/v1/users", manageUsers(users.Create))
 	mux.HandleFunc("PUT /api/v1/users/{id}", manageUsers(users.Update))
 	mux.HandleFunc("DELETE /api/v1/users/{id}", manageUsers(users.Delete))
+
+	// Vínculo explícito entre trabalhador e conta, restrito à gerência.
+	mux.HandleFunc("PATCH /api/v1/workers/{id}/user-link", auth.RequireRole("admin", "gerente")(workers.LinkUser))
 
 	// Clientes e Projetos
 	mux.HandleFunc("GET /api/v1/clients", auth.RequirePermission("projects.read")(operations.Clients))

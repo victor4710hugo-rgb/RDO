@@ -46,11 +46,39 @@ func validateDateRange(start, end string) error {
 	return nil
 }
 
-func (s *OperationsService) ListClients() ([]models.Client, error)       { return s.repo.ListClients() }
-func (s *OperationsService) ListProjects() ([]models.Project, error)     { return s.repo.ListProjects() }
-func (s *OperationsService) ListWorkOrders() ([]models.WorkOrder, error) { return s.repo.ListWorkOrders() }
-func (s *OperationsService) ListActivities() ([]models.Activity, error)  { return s.repo.ListActivities() }
-func (s *OperationsService) ListTeams() ([]models.Team, error)           { return s.repo.ListTeams() }
+func (s *OperationsService) ListClients() ([]models.Client, error) { return s.repo.ListClients() }
+func (s *OperationsService) ListTeams() ([]models.Team, error)     { return s.repo.ListTeams() }
+
+// ListProjectsForActor retorna lista global à gerência e lista por trabalhador à operação.
+func (s *OperationsService) ListProjectsForActor(userID, role string) ([]models.Project, error) {
+	if hasGlobalOperationsScope(role) {
+		return s.repo.ListProjects()
+	}
+	return s.repo.ListProjectsByUser(userID)
+}
+
+// ListWorkOrdersForActor retorna OS de acordo com o escopo operacional do usuário.
+func (s *OperationsService) ListWorkOrdersForActor(userID, role string) ([]models.WorkOrder, error) {
+	if hasGlobalOperationsScope(role) {
+		return s.repo.ListWorkOrders()
+	}
+	return s.repo.ListWorkOrdersByUser(userID)
+}
+
+// ListActivitiesForActor retorna atividades de acordo com o escopo operacional do usuário.
+func (s *OperationsService) ListActivitiesForActor(userID, role string) ([]models.Activity, error) {
+	if hasGlobalOperationsScope(role) {
+		return s.repo.ListActivities()
+	}
+	return s.repo.ListActivitiesByUser(userID)
+}
+
+// hasGlobalOperationsScope libera consultas globais para os papéis de gerência.
+func hasGlobalOperationsScope(role string) bool {
+	role = strings.ToLower(strings.TrimSpace(role))
+	return role == "admin" || role == "gerente"
+}
+
 func (s *OperationsService) ListChecklistTemplates() ([]models.ChecklistTemplate, error) {
 	return s.repo.ListChecklistTemplates()
 }

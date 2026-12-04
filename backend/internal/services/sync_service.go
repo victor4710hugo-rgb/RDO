@@ -21,7 +21,7 @@ func NewSyncService(repo *repositories.Repository, rdoSvc *FieldReportService) *
 }
 
 // Pull retorna os dados operacionais e conflitos pendentes (filtrando RDOs por since quando informado).
-func (s *SyncService) Pull(sinceRaw string) (models.SyncPullResponse, error) {
+func (s *SyncService) Pull(actorID, role, sinceRaw string) (models.SyncPullResponse, error) {
 	var sinceTime time.Time
 	hasSince := false
 	if trimmed := strings.TrimSpace(sinceRaw); trimmed != "" {
@@ -33,15 +33,16 @@ func (s *SyncService) Pull(sinceRaw string) (models.SyncPullResponse, error) {
 		hasSince = true
 	}
 
-	projects, err := s.repo.ListProjects()
+	operations := NewOperationsService(s.repo)
+	projects, err := operations.ListProjectsForActor(actorID, role)
 	if err != nil {
 		return models.SyncPullResponse{}, err
 	}
-	workOrders, err := s.repo.ListWorkOrders()
+	workOrders, err := operations.ListWorkOrdersForActor(actorID, role)
 	if err != nil {
 		return models.SyncPullResponse{}, err
 	}
-	activities, err := s.repo.ListActivities()
+	activities, err := operations.ListActivitiesForActor(actorID, role)
 	if err != nil {
 		return models.SyncPullResponse{}, err
 	}

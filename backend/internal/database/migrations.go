@@ -1,6 +1,7 @@
 package database
 
 import (
+	"context"
 	"crypto/sha256"
 	"database/sql"
 	_ "embed"
@@ -21,6 +22,9 @@ var migration0002 string
 //go:embed 0003_permissions_seed.sql
 var migration0003 string
 
+//go:embed 0004_workforce_and_assignments.sql
+var migration0004 string
+
 // migration descreve uma migration versionada.
 type migration struct {
 	version int
@@ -36,6 +40,7 @@ var migrations = []migration{
 	{version: 1, name: "initial_schema", sql: schemaV1},
 	{version: 2, name: "auth_users", sql: migration0002},
 	{version: 3, name: "permissions_seed", sql: migration0003},
+	{version: 4, name: "workforce_and_assignments", sql: migration0004},
 }
 
 // Migrate garante que o banco esteja com todas as migrations aplicadas.
@@ -69,8 +74,27 @@ func Migrate(db *sql.DB) error {
 // applyMigration aplica uma única migration dentro de uma transação:
 // ou o SQL e o registro em schema_migrations são confirmados juntos,
 // ou nada é alterado.
-func applyMigration(db *sql.DB, m migration) error {
-	tx, err := db.Begin()
+func applyMigration(db *sql.DB, m migration) (resultErr error) {
+	conn, err := db.Conn(context.Background())
+	if err != nil {
+		return fmt.Errorf("obter conexão para migration %d: %w", m.version, err)
+	}
+	defer conn.Close()
+
+	if m.version == 4 {
+		// SQLite can retain deferred FK violations while replacing referenced tables;
+		// validate the complete database explicitly before committing this rebuild.
+		if _, err := conn.ExecContext(context.Background(), `PRAGMA foreign_keys = OFF`); err != nil {
+			return fmt.Errorf("desabilitar FKs para migration %d: %w", m.version, err)
+		}
+		defer func() {
+			if _, err := conn.ExecContext(context.Background(), `PRAGMA foreign_keys = ON`); err != nil && resultErr == nil {
+				resultErr = fmt.Errorf("reativar FKs após migration %d: %w", m.version, err)
+			}
+		}()
+	}
+
+	tx, err := conn.BeginTx(context.Background(), nil)
 	if err != nil {
 		return fmt.Errorf("iniciar migration %d: %w", m.version, err)
 	}
@@ -101,6 +125,11 @@ func applyMigration(db *sql.DB, m migration) error {
 	if _, err := tx.Exec(m.sql); err != nil {
 		return fmt.Errorf("executar migration %d (%s): %w", m.version, m.name, err)
 	}
+	if m.version == 4 {
+		if err := checkForeignKeys(tx); err != nil {
+			return fmt.Errorf("validar FKs após migration %d: %w", m.version, err)
+		}
+	}
 
 	// Registra a aplicação.
 	_, err = tx.Exec(`
@@ -121,4 +150,24 @@ func applyMigration(db *sql.DB, m migration) error {
 		return fmt.Errorf("confirmar migration %d: %w", m.version, err)
 	}
 	return nil
+}
+
+// checkForeignKeys rejeita a migration se alguma referência do banco estiver inválida.
+func checkForeignKeys(tx *sql.Tx) error {
+	rows, err := tx.Query(`PRAGMA foreign_key_check`)
+	if err != nil {
+		return fmt.Errorf("consultar integridade referencial: %w", err)
+	}
+	defer rows.Close()
+	if rows.Next() {
+		var table string
+		var rowID sql.NullInt64
+		var parent string
+		var constraint int
+		if err := rows.Scan(&table, &rowID, &parent, &constraint); err != nil {
+			return fmt.Errorf("ler violação referencial: %w", err)
+		}
+		return fmt.Errorf("violação referencial em %s (linha %v, tabela %s, FK %d)", table, rowID, parent, constraint)
+	}
+	return rows.Err()
 }

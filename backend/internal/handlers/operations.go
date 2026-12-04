@@ -44,7 +44,12 @@ func (h *OperationsHandler) Clients(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *OperationsHandler) Projects(w http.ResponseWriter, r *http.Request) {
-	projects, err := h.service.ListProjects()
+	claims, ok := ClaimsFromContext(r.Context())
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "não autenticado")
+		return
+	}
+	projects, err := h.service.ListProjectsForActor(claims.UserID, claims.Role)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "erro interno ao listar projetos")
 		return
@@ -53,7 +58,12 @@ func (h *OperationsHandler) Projects(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *OperationsHandler) WorkOrders(w http.ResponseWriter, r *http.Request) {
-	orders, err := h.service.ListWorkOrders()
+	claims, ok := ClaimsFromContext(r.Context())
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "não autenticado")
+		return
+	}
+	orders, err := h.service.ListWorkOrdersForActor(claims.UserID, claims.Role)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "erro interno ao listar ordens de serviço")
 		return
@@ -62,7 +72,12 @@ func (h *OperationsHandler) WorkOrders(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *OperationsHandler) Activities(w http.ResponseWriter, r *http.Request) {
-	activities, err := h.service.ListActivities()
+	claims, ok := ClaimsFromContext(r.Context())
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "não autenticado")
+		return
+	}
+	activities, err := h.service.ListActivitiesForActor(claims.UserID, claims.Role)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "erro interno ao listar atividades")
 		return

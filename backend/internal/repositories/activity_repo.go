@@ -56,6 +56,39 @@ func (r *Repository) ListActivities() ([]models.Activity, error) {
 	return activities, rows.Err()
 }
 
+// ListActivitiesByUser retorna atividades atribuídas ao usuário ou à sua OS.
+func (r *Repository) ListActivitiesByUser(userID string) ([]models.Activity, error) {
+	query := activitySelect + `
+		WHERE deleted_at IS NULL AND (
+			EXISTS (
+				SELECT 1 FROM activity_assignments aa
+				WHERE aa.activity_id = activities.id AND ` + workerAssignmentScope("aa") + `
+			)
+			OR EXISTS (
+				SELECT 1 FROM work_order_assignments wa
+				WHERE wa.work_order_id = activities.work_order_id
+					AND ` + workerAssignmentScope("wa") + `
+			)
+		)
+		ORDER BY title`
+	args := append(workerAssignmentArgs(userID), workerAssignmentArgs(userID)...)
+	rows, err := r.db.Query(query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("listar atividades por trabalhador: %w", err)
+	}
+	defer rows.Close()
+
+	activities := make([]models.Activity, 0)
+	for rows.Next() {
+		a, err := scanActivity(rows)
+		if err != nil {
+			return nil, fmt.Errorf("ler atividade: %w", err)
+		}
+		activities = append(activities, a)
+	}
+	return activities, rows.Err()
+}
+
 // GetActivityByID busca uma atividade não excluída pelo identificador.
 func (r *Repository) GetActivityByID(id string) (models.Activity, error) {
 	a, err := scanActivity(r.db.QueryRow(activitySelect+` WHERE id = ? AND deleted_at IS NULL`, id))

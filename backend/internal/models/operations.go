@@ -41,3 +41,8 @@ type ActivityInput struct {
 	PlannedStartDate string  `json:"planned_start_date,omitempty"`
 	PlannedEndDate   string  `json:"planned_end_date,omitempty"`
 }
+
+// WorkerUserLinkInput é o corpo para vincular um trabalhador existente a uma conta.
+type WorkerUserLinkInput struct {
+	UserID string `json:"user_id"`
+}

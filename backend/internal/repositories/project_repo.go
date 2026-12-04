@@ -96,6 +96,45 @@ func (r *Repository) ListProjects() ([]models.Project, error) {
 	return projects, rows.Err()
 }
 
+// ListProjectsByUser retorna projetos com alocações visíveis ao trabalhador do usuário.
+func (r *Repository) ListProjectsByUser(userID string) ([]models.Project, error) {
+	query := projectSelect + `
+		WHERE p.deleted_at IS NULL AND (
+			EXISTS (
+				SELECT 1
+				FROM work_orders wo
+				JOIN work_order_assignments wa ON wa.work_order_id = wo.id
+				WHERE wo.project_id = p.id AND wo.deleted_at IS NULL
+					AND ` + workerAssignmentScope("wa") + `
+			)
+			OR EXISTS (
+				SELECT 1
+				FROM work_orders wo
+				JOIN activities a ON a.work_order_id = wo.id
+				JOIN activity_assignments aa ON aa.activity_id = a.id
+				WHERE wo.project_id = p.id AND wo.deleted_at IS NULL
+					AND a.deleted_at IS NULL AND ` + workerAssignmentScope("aa") + `
+			)
+		)
+		ORDER BY p.name`
+	args := append(workerAssignmentArgs(userID), workerAssignmentArgs(userID)...)
+	rows, err := r.db.Query(query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("listar projetos por trabalhador: %w", err)
+	}
+	defer rows.Close()
+
+	projects := make([]models.Project, 0)
+	for rows.Next() {
+		p, err := scanProject(rows)
+		if err != nil {
+			return nil, fmt.Errorf("ler projeto: %w", err)
+		}
+		projects = append(projects, p)
+	}
+	return projects, rows.Err()
+}
+
 // GetProjectByID busca um projeto não excluído pelo identificador.
 func (r *Repository) GetProjectByID(id string) (models.Project, error) {
 	p, err := scanProject(r.db.QueryRow(projectSelect+` WHERE p.id = ? AND p.deleted_at IS NULL`, id))

@@ -55,6 +55,41 @@ func (r *Repository) ListWorkOrders() ([]models.WorkOrder, error) {
 	return orders, rows.Err()
 }
 
+// ListWorkOrdersByUser retorna OS alocadas direta ou indiretamente ao usuário.
+func (r *Repository) ListWorkOrdersByUser(userID string) ([]models.WorkOrder, error) {
+	query := workOrderSelect + `
+		WHERE deleted_at IS NULL AND (
+			EXISTS (
+				SELECT 1 FROM work_order_assignments wa
+				WHERE wa.work_order_id = work_orders.id AND ` + workerAssignmentScope("wa") + `
+			)
+			OR EXISTS (
+				SELECT 1
+				FROM activities a
+				JOIN activity_assignments aa ON aa.activity_id = a.id
+				WHERE a.work_order_id = work_orders.id AND a.deleted_at IS NULL
+					AND ` + workerAssignmentScope("aa") + `
+			)
+		)
+		ORDER BY number`
+	args := append(workerAssignmentArgs(userID), workerAssignmentArgs(userID)...)
+	rows, err := r.db.Query(query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("listar OS por trabalhador: %w", err)
+	}
+	defer rows.Close()
+
+	orders := make([]models.WorkOrder, 0)
+	for rows.Next() {
+		o, err := scanWorkOrder(rows)
+		if err != nil {
+			return nil, fmt.Errorf("ler OS: %w", err)
+		}
+		orders = append(orders, o)
+	}
+	return orders, rows.Err()
+}
+
 // GetWorkOrderByID busca uma OS não excluída pelo identificador.
 func (r *Repository) GetWorkOrderByID(id string) (models.WorkOrder, error) {
 	o, err := scanWorkOrder(r.db.QueryRow(workOrderSelect+` WHERE id = ? AND deleted_at IS NULL`, id))

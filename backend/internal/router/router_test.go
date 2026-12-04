@@ -2,104 +2,10 @@ package router_test
 
 import (
 	"bytes"
-	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"testing"
-
-	"github.com/victor4710hugo-rgb/RDO/backend/internal/database"
-	"github.com/victor4710hugo-rgb/RDO/backend/internal/models"
-	"github.com/victor4710hugo-rgb/RDO/backend/internal/repositories"
-	"github.com/victor4710hugo-rgb/RDO/backend/internal/router"
-	"github.com/victor4710hugo-rgb/RDO/backend/internal/services"
 )
-
-// setupTestRouter prepara um banco SQLite isolado em pasta temporária,
-// cria os usuários admin e gerente e devolve o roteador, o ID do admin e ambos os tokens JWT.
-func setupTestRouter(t *testing.T) (*http.ServeMux, string, string, string) {
-	t.Helper()
-	// Define o segredo JWT exigido por router.New apenas durante a execução do teste.
-	t.Setenv("JWT_SECRET", "segredo-de-teste-para-validacao-rbac")
-
-	// Troca o diretório de trabalho para uma pasta temporária para não tocar no data/rdo.db real.
-	origDir, err := os.Getwd()
-	if err != nil {
-		t.Fatalf("obter diretório atual: %v", err)
-	}
-	if err := os.Chdir(t.TempDir()); err != nil {
-		t.Fatalf("trocar para diretório temporário: %v", err)
-	}
-	t.Cleanup(func() { _ = os.Chdir(origDir) })
-
-	// Abre o banco SQLite de teste (já executa todas as migrations automaticamente).
-	db, err := database.Open()
-	if err != nil {
-		t.Fatalf("abrir banco de teste: %v", err)
-	}
-	t.Cleanup(func() { _ = db.Close() })
-
-	repo := repositories.New(db)
-	userSvc := services.NewUserService(repo)
-
-	// Cria o usuário admin e guarda seu ID para testar o bloqueio de autoexclusão e autorebaixamento.
-	adminUser, err := userSvc.Create(models.CreateUserInput{
-		Name:     "Admin Teste",
-		Email:    "admin@test.local",
-		Password: "password123",
-		Role:     "admin",
-	})
-	if err != nil {
-		t.Fatalf("criar admin de teste: %v", err)
-	}
-
-	// Cria o usuário gerente para validar permissões operacionais e bloqueio (403) em /users.
-	if _, err := userSvc.Create(models.CreateUserInput{
-		Name:     "Gerente Teste",
-		Email:    "gerente@test.local",
-		Password: "password123",
-		Role:     "gerente",
-	}); err != nil {
-		t.Fatalf("criar gerente de teste: %v", err)
-	}
-
-	// Inicializa o roteador real da aplicação com todos os middlewares de autenticação e RBAC.
-	mux, err := router.New(repo)
-	if err != nil {
-		t.Fatalf("criar router: %v", err)
-	}
-
-	// Obtém tokens JWT reais via endpoint de login para ambos os perfis.
-	adminToken := loginForToken(t, mux, "admin@test.local", "password123")
-	gerenteToken := loginForToken(t, mux, "gerente@test.local", "password123")
-
-	return mux, adminUser.ID, adminToken, gerenteToken
-}
-
-// loginForToken executa POST /api/v1/auth/login em memória e retorna o JWT gerado.
-func loginForToken(t *testing.T, mux *http.ServeMux, email, password string) string {
-	t.Helper()
-	body, _ := json.Marshal(map[string]string{
-		"email":    email,
-		"password": password,
-	})
-	req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/login", bytes.NewReader(body))
-	req.Header.Set("Content-Type", "application/json")
-	rec := httptest.NewRecorder()
-	mux.ServeHTTP(rec, req)
-
-	if rec.Code != http.StatusOK {
-		t.Fatalf("login falhou para %s: status %d (%s)", email, rec.Code, rec.Body.String())
-	}
-
-	var resp struct {
-		Token string `json:"token"`
-	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil || resp.Token == "" {
-		t.Fatalf("token ausente na resposta de login para %s", email)
-	}
-	return resp.Token
-}
 
 // TestRouterAuthAndRBAC valida rotas públicas, autenticação (401), RBAC (403/200) e proteção da própria conta.
 func TestRouterAuthAndRBAC(t *testing.T) {
