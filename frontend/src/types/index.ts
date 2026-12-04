@@ -6,3 +6,4 @@ export * from "./activity";
 export * from "./rdo";
 export * from "./sync";
 export * from "./dashboard";
+export * from "./workforce";

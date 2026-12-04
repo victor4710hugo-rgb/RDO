@@ -1,0 +1,123 @@
+"use client";
+
+import { useEffect, useState, type FormEvent } from "react";
+import { State } from "@/components/State";
+import { formatIsoDate } from "@/lib/access";
+import { ApiError } from "@/lib/api";
+import { workforceService } from "@/services/workforce";
+import type { TeamMember, Worker, WorkforceTeam } from "@/types/workforce";
+
+interface Props {
+  team: WorkforceTeam;
+  workers: Worker[];
+  canWrite: boolean;
+  onClose: () => void;
+}
+
+export function TeamMembersPanel({ team, workers, canWrite, onClose }: Props) {
+  const [members, setMembers] = useState<TeamMember[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [workerId, setWorkerId] = useState("");
+  const [memberRole, setMemberRole] = useState("");
+  const [startDate, setStartDate] = useState(() => new Date().toISOString().slice(0, 10));
+
+  async function reload() {
+    setLoading(true);
+    setError(null);
+    try {
+      setMembers(await workforceService.listTeamMembers(team.id));
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Erro ao carregar membros.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function add(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError(null);
+    try {
+      await workforceService.addTeamMember(team.id, {
+        worker_id: workerId,
+        member_role: memberRole.trim() || undefined,
+        start_date: startDate,
+      });
+      setWorkerId("");
+      setMemberRole("");
+      await reload();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Erro ao adicionar membro.");
+    }
+  }
+
+  async function closeMember(member: TeamMember) {
+    if (!window.confirm(`Encerrar vínculo de ${member.worker_name} nesta equipe?`)) return;
+    setError(null);
+    try {
+      await workforceService.closeTeamMember(team.id, member.id);
+      await reload();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Erro ao encerrar vínculo.");
+    }
+  }
+
+  useEffect(() => {
+    let alive = true;
+    workforceService
+      .listTeamMembers(team.id)
+      .then((items) => {
+        if (alive) setMembers(items);
+      })
+      .catch((err: unknown) => {
+        if (alive) {
+          setError(err instanceof ApiError ? err.message : "Erro ao carregar membros.");
+        }
+      })
+      .finally(() => {
+        if (alive) setLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [team.id]);
+
+  return (
+    <section className="card">
+      <h3 className="card-head">Membros · {team.name}<button type="button" className="btn-ghost btn-sm" onClick={onClose}>Fechar</button></h3>
+      <div className="pad" style={{ display: "grid", gap: 12 }}>
+        {canWrite && (
+          <form onSubmit={add} style={{ display: "grid", gap: 10, gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", alignItems: "end" }}>
+            <label>Pessoa (PES-XXXX)
+              <select value={workerId} onChange={(e) => setWorkerId(e.target.value)} required>
+                <option value="">Selecione...</option>
+                {workers.filter((worker) => worker.status === "active").map((worker) => (
+                  <option key={worker.id} value={worker.id}>{worker.order_number} · {worker.name}</option>
+                ))}
+              </select>
+            </label>
+            <label>Função<input value={memberRole} onChange={(e) => setMemberRole(e.target.value)} /></label>
+            <label>Início<input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} required /></label>
+            <button type="submit" className="btn-primary btn-sm">+ Adicionar membro</button>
+          </form>
+        )}
+        {error && <div role="alert" className="alert alert-err">{error}</div>}
+        <State loading={loading} error={null} empty={!loading && members.length === 0} />
+        {members.length > 0 && (
+          <div className="tw"><table>
+            <thead><tr><th>Matrícula</th><th>Pessoa</th><th>Função</th><th>Período</th>{canWrite && <th>Ações</th>}</tr></thead>
+            <tbody>{members.map((member) => (
+              <tr key={member.id}>
+                <td className="mono">{member.order_number}</td>
+                <td>{member.worker_name}</td>
+                <td>{member.member_role || member.job_title || "—"}</td>
+                <td>{formatIsoDate(member.start_date)} → {member.end_date ? formatIsoDate(member.end_date) : "Vigente"}</td>
+                {canWrite && <td>{member.end_date ? <span className="badge">Histórico</span> : <button type="button" className="btn-secondary btn-sm" onClick={() => void closeMember(member)}>Encerrar vínculo</button>}</td>}
+              </tr>
+            ))}</tbody>
+          </table></div>
+        )}
+      </div>
+    </section>
+  );
+}

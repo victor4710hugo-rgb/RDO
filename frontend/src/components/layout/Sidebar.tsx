@@ -50,6 +50,12 @@ export default function Sidebar({
       visible: hasPermission(user, "work_orders.read") && !isFieldOnly,
     },
     {
+      href: "/pessoas",
+      label: "Pessoas e Equipes",
+      icon: IconUsers,
+      visible: hasPermission(user, "projects.read") && !isFieldOnly,
+    },
+    {
       href: "/atividades",
       label: "Atividades",
       icon: IconActivities,
