@@ -134,17 +134,17 @@ export function AssignmentsPanel({
                             <input type="date" min={item.start_date ?? undefined} value={extendDate} onChange={(event) => setExtendDate(event.target.value)} aria-label="Nova data de término" />
                             <button type="button" className="btn-primary btn-sm" disabled={submitting || !extendDate} onClick={() => void extend(item, extendDate)}>Salvar prazo</button>
                             <button type="button" className="btn-secondary btn-sm" disabled={submitting} onClick={() => void extend(item, null)}>Sem prazo</button>
-                            <button type="button" className="btn-ghost btn-sm" onClick={() => setExtendingId(null)}>Cancelar</button>
+                            <button type="button" className="btn-ghost btn-sm" onClick={() => { setError(null); setExtendingId(null); }}>Cancelar</button>
                           </div>
                         ) : closingId === item.id ? (
                           <div className="form-actions">
                             <button type="button" className="btn-danger btn-sm" disabled={submitting} onClick={() => void closeAssignment(item)}>Confirmar encerramento</button>
-                            <button type="button" className="btn-ghost btn-sm" disabled={submitting} onClick={() => setClosingId(null)}>Cancelar</button>
+                            <button type="button" className="btn-ghost btn-sm" disabled={submitting} onClick={() => { setError(null); setClosingId(null); }}>Cancelar</button>
                           </div>
                         ) : (
                           <div className="form-actions">
-                            <button type="button" className="btn-secondary btn-sm" disabled={submitting} onClick={() => { setClosingId(null); setExtendingId(item.id); setExtendDate(item.end_date ?? ""); }}>Estender prazo</button>
-                            {item.is_active && <button type="button" className="btn-ghost btn-sm" disabled={submitting} onClick={() => { setExtendingId(null); setClosingId(item.id); }}>Encerrar</button>}
+                            <button type="button" className="btn-secondary btn-sm" disabled={submitting} onClick={() => { setError(null); setClosingId(null); setExtendingId(item.id); setExtendDate(item.end_date ?? ""); }}>Estender prazo</button>
+                            {item.is_active && <button type="button" className="btn-ghost btn-sm" disabled={submitting} onClick={() => { setError(null); setExtendingId(null); setClosingId(item.id); }}>Encerrar</button>}
                           </div>
                         )}
                       </td>

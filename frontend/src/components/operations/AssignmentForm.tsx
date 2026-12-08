@@ -40,20 +40,47 @@ export function AssignmentForm({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const activeSameRoleWorkerIds = new Set(
-    existingAssignments
-      .filter((a) => a.is_active && a.assignment_role === role && a.worker_id)
-      .map((a) => a.worker_id as string),
-  );
-  const activeSameRoleTeamIds = new Set(
-    existingAssignments
-      .filter((a) => a.is_active && a.assignment_role === role && a.team_id)
-      .map((a) => a.team_id as string),
-  );
+  function allocatedIdsForRole(targetRole: AssignmentRole) {
+    const workerIds = new Set<string>();
+    const teamIds = new Set<string>();
+    for (const a of existingAssignments) {
+      if (!a.is_active || a.assignment_role !== targetRole) continue;
+      if (a.worker_id) workerIds.add(a.worker_id);
+      if (a.team_id) teamIds.add(a.team_id);
+    }
+    return { workerIds, teamIds };
+  }
+
+  const { workerIds: activeSameRoleWorkerIds, teamIds: activeSameRoleTeamIds } =
+    allocatedIdsForRole(role);
+
+  function handleRoleChange(nextRole: AssignmentRole) {
+    setRole(nextRole);
+    setError(null);
+    const nextAllocated = allocatedIdsForRole(nextRole);
+    if (workerId && nextAllocated.workerIds.has(workerId)) {
+      setWorkerId("");
+    }
+    if (teamId && nextAllocated.teamIds.has(teamId)) {
+      setTeamId("");
+    }
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
+    if (kind === "team" && !canReadTeams) {
+      setError("Sem permissão rdo.read para alocar equipes.");
+      return;
+    }
+    if (kind === "worker" && activeSameRoleWorkerIds.has(workerId)) {
+      setError("Esta pessoa já possui vínculo vigente neste papel.");
+      return;
+    }
+    if (kind === "team" && activeSameRoleTeamIds.has(teamId)) {
+      setError("Esta equipe já possui vínculo vigente neste papel.");
+      return;
+    }
     if (endDate && startDate && endDate < startDate) {
       setError("A data final não pode ser anterior à data inicial.");
       return;
@@ -124,7 +151,7 @@ export function AssignmentForm({
           </label>
         )}
         <label>Papel na frente
-          <select value={role} onChange={(event) => setRole(event.target.value as AssignmentRole)}>
+          <select value={role} onChange={(event) => handleRoleChange(event.target.value as AssignmentRole)}>
             <option value="executor">Executor</option>
             <option value="leader">Líder Titular</option>
             <option value="co_leader">Colíder (Substituto/Apoio)</option>

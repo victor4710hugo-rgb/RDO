@@ -159,17 +159,17 @@ export async function syncNow(): Promise<SyncRunSummary> {
       502,
     );
   }
+  const workOrders = pull.work_orders ?? [];
+  const activities = pull.activities ?? [];
   const isWoClosed = (st: string) => st === "completed" || st === "cancelled";
   const isActClosed = (st: string) => st === "done" || st === "cancelled";
 
   await Promise.all([
     cacheSet("projects", pull.projects),
-    cacheSet("work_orders", pull.work_orders),
-    cacheSet("work_orders:active", pull.work_orders.filter((item) => !isWoClosed(item.status))),
-    cacheSet("work_orders:history", pull.work_orders.filter((item) => isWoClosed(item.status))),
-    cacheSet("activities", pull.activities),
-    cacheSet("activities:active", pull.activities.filter((item) => !isActClosed(item.status))),
-    cacheSet("activities:history", pull.activities.filter((item) => isActClosed(item.status))),
+    cacheSet("work_orders", workOrders),
+    cacheSet("work_orders:active", workOrders.filter((item) => !isWoClosed(item.status))),
+    cacheSet("activities", activities),
+    cacheSet("activities:active", activities.filter((item) => !isActClosed(item.status))),
     cacheSet("teams", pull.teams),
     cacheSet("checklist_templates", pull.checklist_templates),
     cacheSet("field_reports", pull.field_reports),

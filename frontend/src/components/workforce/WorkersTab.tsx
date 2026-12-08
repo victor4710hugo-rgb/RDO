@@ -92,7 +92,7 @@ export function WorkersTab({
         <WorkerForm editing={editing} organizations={organizations} clients={clients} submitting={submitting} error={actionError} onSave={save} onCancel={() => { setFormOpen(false); setEditing(null); }} />
       )}
       {linking && canLinkUser && (
-        <WorkerLinkPanel worker={linking} workers={workers} users={users} canListUsers={canListUsers} submitting={submitting} error={actionError} onConfirm={link} onCancel={() => setLinking(null)} />
+        <WorkerLinkPanel key={linking.id} worker={linking} workers={workers} users={users} canListUsers={canListUsers} submitting={submitting} error={actionError} onConfirm={link} onCancel={() => setLinking(null)} />
       )}
       <div className="fl">
         <input

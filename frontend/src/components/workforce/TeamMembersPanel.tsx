@@ -22,6 +22,7 @@ export function TeamMembersPanel({ team, workers, canWrite, onClose }: Props) {
   const [memberRole, setMemberRole] = useState("");
   const [startDate, setStartDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [closingId, setClosingId] = useState<string | null>(null);
+  const [closingBusy, setClosingBusy] = useState(false);
 
   const activeMemberWorkerIds = new Set(
     members.filter((m) => !m.end_date).map((m) => m.worker_id),
@@ -58,12 +59,15 @@ export function TeamMembersPanel({ team, workers, canWrite, onClose }: Props) {
 
   async function closeMember(member: TeamMember) {
     setError(null);
+    setClosingBusy(true);
     try {
       await workforceService.closeTeamMember(team.id, member.id);
       setClosingId(null);
       await reload();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Erro ao encerrar vínculo.");
+    } finally {
+      setClosingBusy(false);
     }
   }
 
@@ -128,8 +132,8 @@ export function TeamMembersPanel({ team, workers, canWrite, onClose }: Props) {
                       <span className="badge">Histórico</span>
                     ) : closingId === member.id ? (
                       <div className="form-actions">
-                        <button type="button" className="btn-danger btn-sm" onClick={() => void closeMember(member)}>Confirmar</button>
-                        <button type="button" className="btn-ghost btn-sm" onClick={() => setClosingId(null)}>Cancelar</button>
+                        <button type="button" className="btn-danger btn-sm" disabled={closingBusy} onClick={() => void closeMember(member)}>Confirmar</button>
+                        <button type="button" className="btn-ghost btn-sm" disabled={closingBusy} onClick={() => setClosingId(null)}>Cancelar</button>
                       </div>
                     ) : (
                       <button type="button" className="btn-secondary btn-sm" onClick={() => setClosingId(member.id)}>Encerrar vínculo</button>
