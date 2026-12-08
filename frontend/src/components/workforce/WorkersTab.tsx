@@ -39,12 +39,20 @@ export function WorkersTab({
   onDelete,
 }: Props) {
   const [typeFilter, setTypeFilter] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+  const [search, setSearch] = useState("");
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Worker | null>(null);
   const [linking, setLinking] = useState<Worker | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
-  const filtered = typeFilter ? workers.filter((worker) => worker.worker_type === typeFilter) : workers;
+  const query = search.trim().toLowerCase();
+  const filtered = workers.filter((worker) => {
+    if (typeFilter && worker.worker_type !== typeFilter) return false;
+    if (statusFilter && worker.status !== statusFilter) return false;
+    if (query && !worker.name.toLowerCase().includes(query) && !worker.order_number.toLowerCase().includes(query)) return false;
+    return true;
+  });
 
   async function save(input: WorkerInput, editingId?: string) {
     setSubmitting(true);
@@ -86,15 +94,26 @@ export function WorkersTab({
       {linking && canLinkUser && (
         <WorkerLinkPanel worker={linking} workers={workers} users={users} canListUsers={canListUsers} submitting={submitting} error={actionError} onConfirm={link} onCancel={() => setLinking(null)} />
       )}
-      <label style={{ display: "flex", alignItems: "center", gap: 8, maxWidth: 260 }}>
-        <small style={{ color: "var(--mu)" }}>Filtrar tipo:</small>
-        <select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)}>
-          <option value="">Todos</option>
+      <div className="fl">
+        <input
+          type="search"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Buscar por nome ou PES-XXXX..."
+          style={{ minWidth: 220 }}
+        />
+        <select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)} style={{ maxWidth: 180 }}>
+          <option value="">Todos os tipos</option>
           <option value="internal">Próprio</option>
           <option value="contractor">Terceirizado</option>
           <option value="client">Cliente</option>
         </select>
-      </label>
+        <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} style={{ maxWidth: 160 }}>
+          <option value="">Todos os status</option>
+          <option value="active">Ativos</option>
+          <option value="inactive">Inativos</option>
+        </select>
+      </div>
       <section className="card">
         <State loading={loading} error={error} empty={!loading && !error && filtered.length === 0} />
         {filtered.length > 0 && (

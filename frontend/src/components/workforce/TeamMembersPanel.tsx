@@ -21,6 +21,11 @@ export function TeamMembersPanel({ team, workers, canWrite, onClose }: Props) {
   const [workerId, setWorkerId] = useState("");
   const [memberRole, setMemberRole] = useState("");
   const [startDate, setStartDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [closingId, setClosingId] = useState<string | null>(null);
+
+  const activeMemberWorkerIds = new Set(
+    members.filter((m) => !m.end_date).map((m) => m.worker_id),
+  );
 
   async function reload() {
     setLoading(true);
@@ -52,10 +57,10 @@ export function TeamMembersPanel({ team, workers, canWrite, onClose }: Props) {
   }
 
   async function closeMember(member: TeamMember) {
-    if (!window.confirm(`Encerrar vínculo de ${member.worker_name} nesta equipe?`)) return;
     setError(null);
     try {
       await workforceService.closeTeamMember(team.id, member.id);
+      setClosingId(null);
       await reload();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Erro ao encerrar vínculo.");
@@ -91,9 +96,14 @@ export function TeamMembersPanel({ team, workers, canWrite, onClose }: Props) {
             <label>Pessoa (PES-XXXX)
               <select value={workerId} onChange={(e) => setWorkerId(e.target.value)} required>
                 <option value="">Selecione...</option>
-                {workers.filter((worker) => worker.status === "active").map((worker) => (
-                  <option key={worker.id} value={worker.id}>{worker.order_number} · {worker.name}</option>
-                ))}
+                {workers.filter((worker) => worker.status === "active").map((worker) => {
+                  const alreadyMember = activeMemberWorkerIds.has(worker.id);
+                  return (
+                    <option key={worker.id} value={worker.id} disabled={alreadyMember}>
+                      {worker.order_number} · {worker.name}{alreadyMember ? " (já na equipe)" : ""}
+                    </option>
+                  );
+                })}
               </select>
             </label>
             <label>Função<input value={memberRole} onChange={(e) => setMemberRole(e.target.value)} /></label>
@@ -112,7 +122,20 @@ export function TeamMembersPanel({ team, workers, canWrite, onClose }: Props) {
                 <td>{member.worker_name}</td>
                 <td>{member.member_role || member.job_title || "—"}</td>
                 <td>{formatIsoDate(member.start_date)} → {member.end_date ? formatIsoDate(member.end_date) : "Vigente"}</td>
-                {canWrite && <td>{member.end_date ? <span className="badge">Histórico</span> : <button type="button" className="btn-secondary btn-sm" onClick={() => void closeMember(member)}>Encerrar vínculo</button>}</td>}
+                {canWrite && (
+                  <td>
+                    {member.end_date ? (
+                      <span className="badge">Histórico</span>
+                    ) : closingId === member.id ? (
+                      <div className="form-actions">
+                        <button type="button" className="btn-danger btn-sm" onClick={() => void closeMember(member)}>Confirmar</button>
+                        <button type="button" className="btn-ghost btn-sm" onClick={() => setClosingId(null)}>Cancelar</button>
+                      </div>
+                    ) : (
+                      <button type="button" className="btn-secondary btn-sm" onClick={() => setClosingId(member.id)}>Encerrar vínculo</button>
+                    )}
+                  </td>
+                )}
               </tr>
             ))}</tbody>
           </table></div>

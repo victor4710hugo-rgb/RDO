@@ -9,6 +9,7 @@ import type {
   WorkOrder,
   WorkOrderInput,
 } from "@/types";
+import type { OperationalView } from "@/types/assignment";
 
 export const operationsService = {
   clients: () => withOfflineCache("clients", () => request<Client[]>("/clients")),
@@ -23,7 +24,11 @@ export const operationsService = {
   deleteProject: (id: string) =>
     request<void>(`/projects/${id}`, { method: "DELETE" }),
 
-  workOrders: () => withOfflineCache("work_orders", () => request<WorkOrder[]>("/work-orders")),
+  workOrders: (view?: OperationalView) => {
+    const cacheKey = view ? `work_orders:${view}` : "work_orders";
+    const path = view ? `/work-orders?view=${view}` : "/work-orders";
+    return withOfflineCache(cacheKey, () => request<WorkOrder[]>(path));
+  },
   createWorkOrder: (input: WorkOrderInput) =>
     request<WorkOrder>("/work-orders", { method: "POST", body: input }),
   updateWorkOrder: (id: string, input: WorkOrderInput) =>
@@ -31,7 +36,11 @@ export const operationsService = {
   deleteWorkOrder: (id: string) =>
     request<void>(`/work-orders/${id}`, { method: "DELETE" }),
 
-  activities: () => withOfflineCache("activities", () => request<Activity[]>("/activities")),
+  activities: (view?: OperationalView) => {
+    const cacheKey = view ? `activities:${view}` : "activities";
+    const path = view ? `/activities?view=${view}` : "/activities";
+    return withOfflineCache(cacheKey, () => request<Activity[]>(path));
+  },
   createActivity: (input: ActivityInput) =>
     request<Activity>("/activities", { method: "POST", body: input }),
   updateActivity: (id: string, input: ActivityInput) =>

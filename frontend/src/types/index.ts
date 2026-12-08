@@ -7,3 +7,4 @@ export * from "./rdo";
 export * from "./sync";
 export * from "./dashboard";
 export * from "./workforce";
+export * from "./assignment";

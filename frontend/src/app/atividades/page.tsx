@@ -3,21 +3,34 @@
 import { useMemo, useState } from "react";
 import { useAuth } from "@/components/auth/AuthProvider";
 import ActivityForm from "@/components/operations/ActivityForm";
-import { State } from "@/components/State";
-import { ProgressBar } from "@/components/ui/ProgressBar";
+import { ActivitiesTable } from "@/components/operations/ActivitiesTable";
+import { AssignmentsPanel } from "@/components/operations/AssignmentsPanel";
+import { OperationalViewTabs } from "@/components/operations/OperationalViewTabs";
+import { hasPermission, isManagement } from "@/lib/access";
 import { ApiError, useApi } from "@/lib/api";
-import { ACTIVITY_STATUS_LABEL, PRIORITY_LABEL } from "@/lib/status-labels";
+import { ACTIVITY_STATUS_LABEL } from "@/lib/status-labels";
 import { operationsService } from "@/services/operations";
+import { workforceService } from "@/services/workforce";
 import type { Activity, ActivityInput, ActivityStatus } from "@/types";
+import type { OperationalView } from "@/types/assignment";
 
-const ACT_CHIPS: (ActivityStatus | "")[] = ["", "in_progress", "pending", "blocked", "done"];
+const ACTIVE_CHIPS: (ActivityStatus | "")[] = ["", "pending", "in_progress", "blocked"];
+const HISTORY_CHIPS: (ActivityStatus | "")[] = ["", "done", "cancelled"];
 
 export default function ActivitiesPage() {
   const { user } = useAuth();
-  const canWrite = user?.role === "admin" || Boolean(user?.permissions?.includes("activities.write"));
+  const manager = isManagement(user);
+  const isUnlinked = Boolean(user) && !manager && user?.visibility_scope === "none";
+  const canWrite = hasPermission(user, "activities.write");
+  const canReadWorkOrders = hasPermission(user, "work_orders.read") && user?.visibility_scope !== "activity";
+  const canReadTeams = hasPermission(user, "rdo.read");
 
-  const workOrders = useApi(operationsService.workOrders);
-  const activities = useApi(operationsService.activities);
+  const [view, setView] = useState<OperationalView>("active");
+  const workOrders = useApi(() => operationsService.workOrders(view), canReadWorkOrders);
+  const activities = useApi(() => operationsService.activities(view));
+  const [selected, setSelected] = useState<Activity | null>(null);
+  const workers = useApi(() => workforceService.listWorkers(), Boolean(selected) && canWrite);
+  const teams = useApi(() => workforceService.listTeams(), Boolean(selected) && canWrite && canReadTeams);
 
   const [woFilter, setWoFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState<ActivityStatus | "">("");
@@ -27,15 +40,25 @@ export default function ActivitiesPage() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
 
-  const woById = useMemo(
-    () => new Map((workOrders.data ?? []).map((w) => [w.id, w])),
-    [workOrders.data],
-  );
+  const woById = useMemo(() => new Map((workOrders.data ?? []).map((w) => [w.id, w])), [workOrders.data]);
 
   const byWo = (activities.data ?? []).filter((a) => !woFilter || a.work_order_id === woFilter);
   const visible = byWo.filter((a) => !statusFilter || a.status === statusFilter);
+  const isHistory = view === "history";
+  const chips = isHistory ? HISTORY_CHIPS : ACTIVE_CHIPS;
+  function switchView(next: OperationalView) {
+    if (next === view) return;
+    setView(next);
+    setStatusFilter("");
+    setFormOpen(false);
+    setEditing(null);
+    setSelected(null);
+    activities.reload();
+    if (canReadWorkOrders) workOrders.reload();
+  }
 
   function openForm(target: Activity | null) {
+    setSelected(null);
     setEditing(target);
     setActionError(null);
     setFeedback(null);
@@ -64,7 +87,6 @@ export default function ActivitiesPage() {
   }
 
   async function handleDelete(target: Activity) {
-    if (!window.confirm(`Deseja excluir a atividade "${target.title}"?`)) return;
     setActionError(null);
     setFeedback(null);
     try {
@@ -83,24 +105,27 @@ export default function ActivitiesPage() {
           <h1>Atividades</h1>
           <p>Execução diária por frente de trabalho e comparação real × previsto.</p>
         </div>
-        {canWrite && !formOpen && (
+        {canWrite && !isHistory && !formOpen && (
           <button type="button" className="btn-primary" onClick={() => openForm(null)}>
             + Nova atividade
           </button>
         )}
       </div>
 
-      <div className="fl">
+      <OperationalViewTabs view={view} activeLabel="Atividades Ativas" historyLabel="Meu Histórico" onChange={switchView} />
+      {isUnlinked && <div className="alert" style={{ marginBottom: 12 }}>Sua conta ainda não possui matrícula <span className="mono">PES-XXXX</span> vinculada.</div>}
+
+      {canReadWorkOrders && <div className="fl">
         <select value={woFilter} onChange={(e) => setWoFilter(e.target.value)} style={{ minWidth: 260 }}>
           <option value="">Todas as Ordens de Serviço</option>
           {(workOrders.data ?? []).map((wo) => (
             <option key={wo.id} value={wo.id}>{wo.number} · {wo.title}</option>
           ))}
         </select>
-      </div>
+      </div>}
 
       <div className="chips">
-        {ACT_CHIPS.map((st) => {
+        {chips.map((st) => {
           const count = st === "" ? byWo.length : byWo.filter((a) => a.status === st).length;
           const label = st === "" ? "Todas" : ACTIVITY_STATUS_LABEL[st];
           return (
@@ -114,7 +139,7 @@ export default function ActivitiesPage() {
       {feedback && <p role="status" className="alert alert-ok">{feedback}</p>}
       {!formOpen && actionError && <p role="alert" className="alert alert-err">{actionError}</p>}
 
-      {formOpen && (
+      {formOpen && !isHistory && (
         <ActivityForm
           key={editing?.id ?? "new"}
           workOrders={workOrders.data ?? []}
@@ -126,45 +151,35 @@ export default function ActivitiesPage() {
         />
       )}
 
-      <section className="card">
-        <h3 className="card-head">Lista de atividades <span>{visible.length} itens</span></h3>
-        <State loading={activities.loading} error={activities.error} empty={!activities.loading && !activities.error && visible.length === 0} />
-        {visible.length > 0 && (
-          <div className="tw">
-            <table>
-              <thead>
-                <tr>
-                  <th>Atividade</th>
-                  <th>OS</th>
-                  <th>Prior.</th>
-                  <th>Avanço (marca = previsto)</th>
-                  <th>Status</th>
-                  {canWrite && <th>Ações</th>}
-                </tr>
-              </thead>
-              <tbody>
-                {visible.map((act) => (
-                  <tr key={act.id}>
-                    <td style={{ fontWeight: 500 }}>{act.title}</td>
-                    <td className="id">{woById.get(act.work_order_id)?.number ?? "—"}</td>
-                    <td>{PRIORITY_LABEL[act.priority]}</td>
-                    <td><ProgressBar actual={act.actual_progress} planned={act.planned_progress} /></td>
-                    <td><span className={`badge ${act.status}`}>{ACTIVITY_STATUS_LABEL[act.status]}</span></td>
-                    {canWrite && (
-                      <td>
-                        <div className="form-actions">
-                          <button type="button" className="btn-secondary btn-sm" onClick={() => openForm(act)}>Editar</button>
-                          <button type="button" className="btn-danger btn-sm" onClick={() => void handleDelete(act)}>Excluir</button>
-                        </div>
-                      </td>
-                    )}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
+      {selected && (
+        <AssignmentsPanel
+          key={`activity:${selected.id}`}
+          targetType="activity"
+          targetId={selected.id}
+          targetLabel={selected.title}
+          targetStatus={selected.status}
+          canWrite={canWrite && !isHistory}
+          canReadTeams={canReadTeams}
+          catalogError={workers.error ?? teams.error ?? null}
+          workers={workers.data ?? []}
+          teams={teams.data ?? []}
+          onClose={() => setSelected(null)}
+        />
+      )}
+
+      <ActivitiesTable
+        activities={visible}
+        woById={woById}
+        loading={activities.loading}
+        error={activities.error}
+        isHistory={isHistory}
+        canWrite={canWrite}
+        canReadWorkOrders={canReadWorkOrders}
+        selectedId={selected?.id ?? null}
+        onSelectAssignments={(act) => { setFormOpen(false); setSelected(act); }}
+        onEdit={openForm}
+        onDelete={handleDelete}
+      />
     </div>
   );
 }
